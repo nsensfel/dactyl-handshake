@@ -135,8 +135,19 @@
 (defn key-column-curvature [column row]
 	(cond
 		(and (== row rows-count) (== column columns-count)) pi ;; impossible cond.
-		(and (>= row rows-middle-index) (== column 0))
+
+		(and (== column 0) (== row rows-last-index))
+			0.0
+
+		(and (== column 0) (== row (dec rows-last-index)))
 			(* 1.3 columns-base-curvature) ;; pinky is shorter
+
+		(and
+			(> row rows-middle-index)
+			(not (== column columns-last-index))
+		)
+			(* 0.5 columns-base-curvature)
+
 
 		(and (>= row rows-middle-index) (== column columns-middle-index))
 			(* 0.9 columns-base-curvature) ;; middle finger is longer.
@@ -520,9 +531,18 @@
 	(let*
 		[
 			column-range-step (if (< columns-middle-index column) 1 -1)
-			column-indices (range columns-middle-index column column-range-step)
+			column-indices
+				(if (< columns-middle-index column)
+					(reverse (range 1 (inc (- column columns-middle-index))))
+					(range 1 (inc (- columns-middle-index column)))
+				)
+
 			row-range-step (if (< rows-middle-index row) 1 -1)
-			row-indices (range rows-middle-index row row-range-step)
+			row-indices
+				(if (< rows-middle-index row)
+					(reverse (range 1 (inc (- row rows-middle-index))))
+					(range 1 (inc (- rows-middle-index row)))
+				)
 
 			adjusted-shape
 				(translate-fn
@@ -549,7 +569,16 @@
 										(*
 											row-range-step
 											(/
-												(key-inter-row-margin column this-row-index)
+												(+
+													(key-inter-row-margin
+														column
+														this-row-index
+													)
+													(key-outer-height
+														column
+														this-row-index
+													)
+												)
 												2
 											)
 										)
@@ -568,10 +597,6 @@
 														(+
 															(key-outer-height
 																column
-																this-row-index
-															)
-															(key-outer-height
-																column
 																(+ this-row-index row-range-step)
 															)
 															(key-inter-row-margin
@@ -583,7 +608,7 @@
 													)
 													row-range-step
 												)
-												(- key-sockets-thickness)
+												0
 											]
 											shape-step
 										)
@@ -614,9 +639,15 @@
 										(*
 											column-range-step
 											(/
-												(key-inter-column-margin
-													this-column-index
-													row
+												(+
+													(key-inter-column-margin
+														this-column-index
+														row
+													)
+													(key-outer-width
+														this-column-index
+														row
+													)
 												)
 												2
 											)
@@ -634,10 +665,6 @@
 												(*
 													(/
 														(+
-															(key-outer-width
-																this-column-index
-																row
-															)
 															(key-outer-width
 																(+
 																	this-column-index
@@ -668,7 +695,6 @@
 					)
 				)
 		]
-
 		;; Lift to the keyboard's center height.
 		(translate-fn
 			[0 0 keyboard-center-height]
@@ -1517,9 +1543,15 @@
 										0
 										(*
 											(/
-												(thumb-cluster-key-inter-row-margin
-													column
-													this-row-index
+												(+
+													(thumb-cluster-key-inter-row-margin
+														column
+														this-row-index
+													)
+													(thumb-cluster-key-outer-height
+														column
+														this-row-index
+													)
 												)
 												2
 											)
@@ -1541,10 +1573,6 @@
 												(*
 													(/
 														(+
-															(thumb-cluster-key-outer-height
-																column
-																this-row-index
-															)
 															(thumb-cluster-key-outer-height
 																column
 																(+ this-row-index row-range-step)
@@ -1588,9 +1616,15 @@
 									[
 										(*
 											(/
-												(thumb-cluster-key-inter-column-margin
-													this-column-index
-													row
+												(+
+													(thumb-cluster-key-outer-width
+														this-column-index
+														row
+													)
+													(thumb-cluster-key-inter-column-margin
+														this-column-index
+														row
+													)
 												)
 												2
 											)
@@ -1612,10 +1646,6 @@
 												(*
 													(/
 														(+
-															(thumb-cluster-key-outer-width
-																this-column-index
-																row
-															)
 															(thumb-cluster-key-outer-width
 																(+
 																	this-column-index
@@ -3844,15 +3874,35 @@
 		)
 		(hull-triangle-mesh
 			(shape-place-at-key-sockets-absolute
-				(dec columns-last-index)
+				columns-last-index
+				rows-middle-index
+				:top-left-corner
+				key-socket-centered-location-dot
+			)
+			(shape-place-at-key-sockets-absolute
+				columns-last-index
+				rows-middle-index
+				:top-right-corner
+				key-socket-centered-location-dot
+			)
+			(shape-place-at-key-sockets-absolute
+				columns-last-index
 				(+ rows-middle-index 1)
-				:bottom-right-corner
+				:bottom-left-corner
 				key-socket-centered-location-dot
 			)
 			(shape-place-at-key-sockets-absolute
 				columns-last-index
 				(+ rows-middle-index 1)
 				:bottom-right-corner
+				key-socket-centered-location-dot
+			)
+		)
+		(hull-triangle-mesh
+			(shape-place-at-key-sockets-absolute
+				columns-last-index
+				rows-middle-index
+				:top-left-corner
 				key-socket-centered-location-dot
 			)
 			(shape-place-at-key-sockets-absolute
@@ -3863,8 +3913,14 @@
 			)
 			(shape-place-at-key-sockets-absolute
 				columns-last-index
-				rows-middle-index
-				:top-right-corner
+				(inc rows-middle-index)
+				:bottom-left-corner
+				key-socket-centered-location-dot
+			)
+			(shape-place-at-key-sockets-absolute
+				(dec columns-last-index)
+				(inc rows-middle-index)
+				:bottom-right-corner
 				key-socket-centered-location-dot
 			)
 		)

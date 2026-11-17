@@ -43,10 +43,10 @@
 (def wall-thickness 2)
 
 ;; Margin between two rows (vertical space between keys).
-(defn key-inter-row-margin [_column _row] 6.0)
+(defn key-inter-row-margin [_column _row] 3.0)
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [_column _row] 4.0)
+(defn key-inter-column-margin [_column _row] 3.0)
 
 (def shell-thickness 4.5)
 
@@ -81,7 +81,7 @@
 ;; The default example has none.
 (defn key-type [column row]
 	(cond
-		;;(= column 0) :s1-5u-horizontal
+		(= column 99) :s1-5u-horizontal
 		:else :s1u
 	)
 )
@@ -136,6 +136,9 @@
 	(cond
 		(and (== row rows-count) (== column columns-count)) pi ;; impossible cond.
 
+		(== row rows-middle-index) ;; center row is not titled.
+			0.0
+
 		(and (== column 0) (== row rows-last-index))
 			0.0
 
@@ -178,7 +181,7 @@
 (def thumb-cluster-rows-middle-index 0)
 (def thumb-cluster-columns-middle-index 1)
 (def thumb-cluster-columns-base-curvature 0.1)
-(def thumb-cluster-rows-base-curvature -0.1)
+(def thumb-cluster-rows-base-curvature -0.05)
 
 ;; Margin between two rows (vertical space between keys).
 (defn thumb-cluster-key-inter-row-margin [column row] 2)
@@ -219,7 +222,7 @@
 				(== column thumb-cluster-columns-last-index)
 			)
 		)
-			[0 0 1]
+			[0 0 0.1]
 		:else [0 0 0]
 	)
 )
@@ -530,18 +533,22 @@
 	]
 	(let*
 		[
-			column-range-step (if (< columns-middle-index column) 1 -1)
-			column-indices
-				(if (< columns-middle-index column)
-					(reverse (range 1 (inc (- column columns-middle-index))))
-					(range 1 (inc (- columns-middle-index column)))
+			column-range-sign (if (< columns-middle-index column) 1 -1)
+			column-parent-relative-indices
+				(reverse
+					(if (< columns-middle-index column)
+						(range 0 (- column columns-middle-index))
+						(range 0 (- columns-middle-index column))
+					)
 				)
 
-			row-range-step (if (< rows-middle-index row) 1 -1)
-			row-indices
-				(if (< rows-middle-index row)
-					(reverse (range 1 (inc (- row rows-middle-index))))
-					(range 1 (inc (- rows-middle-index row)))
+			row-range-sign (if (< rows-middle-index row) 1 -1)
+			row-parent-relative-indices
+				(reverse
+					(if (< rows-middle-index row)
+						(range 0 (- row rows-middle-index))
+						(range 0 (- rows-middle-index row))
+					)
 				)
 
 			adjusted-shape
@@ -553,145 +560,213 @@
 			placed-in-column
 				(if (== rows-middle-index row)
 					adjusted-shape
-					(reduce
-						(fn [shape-step row-step]
-							(let
-								[
-									this-row-index
-										(+
+					(translate-fn
+						[
+							0
+							(/
+								(+
+									(*
+										(key-inter-row-margin
+											column
 											rows-middle-index
-											(* row-step row-range-step)
 										)
-								]
-								(translate-fn
+										row-range-sign
+									)
+									(*
+										(key-outer-height
+											column
+											rows-middle-index
+										)
+										(- row-range-sign)
+									)
+								)
+								2
+							)
+							0
+						]
+						(reduce
+							(fn [child-shape row-parent-relative-index]
+								(let
 									[
-										0
-										(*
-											row-range-step
-											(/
-												(+
-													(key-inter-row-margin
-														column
-														this-row-index
-													)
-													(key-outer-height
-														column
-														this-row-index
-													)
-												)
-												2
+										row-parent-absolute-index
+											(+
+												rows-middle-index
+												(* row-range-sign row-parent-relative-index)
 											)
-										)
-										0
 									]
 									(rotate-x-fn
 										(*
-											(key-column-curvature column this-row-index)
-											row-range-step
+											(key-column-curvature
+												column
+												row-parent-absolute-index
+											)
+											row-range-sign
 										)
 										(translate-fn
 											[
 												0
 												(*
-													(/
-														(+
-															(key-outer-height
-																column
-																(+ this-row-index row-range-step)
-															)
+													row-range-sign
+													(+
+														(/
 															(key-inter-row-margin
 																column
-																this-row-index
+																row-parent-absolute-index
 															)
+															2
 														)
-														2
+														(key-outer-height
+															column
+															row-parent-absolute-index
+														)
 													)
-													row-range-step
 												)
 												0
 											]
-											shape-step
+											child-shape
 										)
 									)
 								)
 							)
+							(rotate-x-fn
+								(*
+									(key-column-curvature column row)
+									row-range-sign
+								)
+								(translate-fn
+									[
+										0
+										(*
+											(/
+												(+
+													(key-outer-height
+														column
+														row
+													)
+													(key-inter-row-margin
+														column
+														row
+													)
+												)
+												2
+											)
+											row-range-sign
+										)
+										0
+									]
+									adjusted-shape
+								)
+							)
+							row-parent-relative-indices
 						)
-						adjusted-shape
-						row-indices
 					)
 				)
 
 			placed-in-column-and-row
 				(if (== columns-middle-index column)
 					placed-in-column
-					(reduce
-						(fn [shape-step column-step]
-							(let
-								[
-									this-column-index
-										(+
+					(translate-fn
+						[
+							(/
+								(+
+									(*
+										column-range-sign
+										(key-inter-column-margin
 											columns-middle-index
-											(* column-step column-range-step)
+											row
 										)
-								]
+									)
+									(*
+										(- column-range-sign)
+										(key-outer-width
+											columns-middle-index
+											row
+										)
+									)
+								)
+								2
+							)
+							0
+							0
+						]
+						(reduce
+							(fn [child-step column-parent-relative-index]
+								(let
+									[
+										column-parent-absolute-index
+											(+
+												columns-middle-index
+												(*
+													column-parent-relative-index
+													column-range-sign
+												)
+											)
+									]
+									(rotate-y-fn
+										(*
+											(key-row-curvature
+												column-parent-absolute-index
+												row
+											)
+											column-range-sign
+										)
+										(translate-fn
+											[
+												(*
+													column-range-sign
+													(+
+														(/
+															(key-inter-column-margin
+																column-parent-absolute-index
+																row
+															)
+															2
+														)
+														(key-outer-width
+															column-parent-absolute-index
+															row
+														)
+													)
+												)
+												0
+												0
+											]
+											child-step
+										)
+									)
+								)
+							)
+							(rotate-y-fn
+								(*
+									(key-row-curvature column row)
+									column-range-sign
+								)
 								(translate-fn
 									[
 										(*
-											column-range-step
 											(/
 												(+
-													(key-inter-column-margin
-														this-column-index
+													(key-outer-width
+														column
 														row
 													)
-													(key-outer-width
-														this-column-index
+													(key-inter-column-margin
+														column
 														row
 													)
 												)
 												2
 											)
+											column-range-sign
 										)
 										0
 										0
 									]
-									(rotate-y-fn
-										(*
-											(key-row-curvature this-column-index row)
-											column-range-step
-										)
-										(translate-fn
-											[
-												(*
-													(/
-														(+
-															(key-outer-width
-																(+
-																	this-column-index
-																	column-range-step
-																)
-																row
-															)
-															(key-inter-column-margin
-																this-column-index
-																row
-															)
-														)
-														2
-													)
-													column-range-step
-												)
-												0
-												0
-											]
-											shape-step
-										)
-									)
+									placed-in-column
 								)
 							)
+							column-parent-relative-indices
 						)
-						placed-in-column
-						column-indices
 					)
 				)
 		]
@@ -699,7 +774,10 @@
 		(translate-fn
 			[0 0 keyboard-center-height]
 			;; Apply the keyboard's tenting angle.
-			(rotate-y-fn keyboard-tenting-angle placed-in-column-and-row)
+			(rotate-y-fn
+				keyboard-tenting-angle
+				placed-in-column-and-row
+			)
 		)
 	)
 )
@@ -1507,17 +1585,23 @@
 	]
 	(let*
 		[
-			column-range-step
-				(if (< thumb-cluster-columns-middle-index column) 1 -1)
+			column-range-sign (if (< thumb-cluster-columns-middle-index column) 1 -1)
+			column-parent-relative-indices
+				(reverse
+					(if (< thumb-cluster-columns-middle-index column)
+						(range 0 (- column thumb-cluster-columns-middle-index))
+						(range 0 (- thumb-cluster-columns-middle-index column))
+					)
+				)
 
-			column-indices
-				(range thumb-cluster-columns-middle-index column column-range-step)
-
-			row-range-step
-				(if (< thumb-cluster-rows-middle-index row) 1 -1)
-
-			row-indices
-				(range thumb-cluster-rows-middle-index row row-range-step)
+			row-range-sign (if (< thumb-cluster-rows-middle-index row) 1 -1)
+			row-parent-relative-indices
+				(reverse
+					(if (< thumb-cluster-rows-middle-index row)
+						(range 0 (- row thumb-cluster-rows-middle-index))
+						(range 0 (- thumb-cluster-rows-middle-index row))
+					)
+				)
 
 			adjusted-shape
 				(translate-fn
@@ -1528,151 +1612,213 @@
 			placed-in-column
 				(if (== thumb-cluster-rows-middle-index row)
 					adjusted-shape
-					(reduce
-						(fn [shape-step row-step]
-							(let
-								[
-									this-row-index
-										(+
+					(translate-fn
+						[
+							0
+							(/
+								(+
+									(*
+										(thumb-cluster-key-inter-row-margin
+											column
 											thumb-cluster-rows-middle-index
-											(* row-step row-range-step)
 										)
-								]
+										row-range-sign
+									)
+									(*
+										(thumb-cluster-key-outer-height
+											column
+											thumb-cluster-rows-middle-index
+										)
+										(- row-range-sign)
+									)
+								)
+								2
+							)
+							0
+						]
+						(reduce
+							(fn [child-shape row-parent-relative-index]
+								(let
+									[
+										row-parent-absolute-index
+											(+
+												thumb-cluster-rows-middle-index
+												(* row-range-sign row-parent-relative-index)
+											)
+									]
+									(rotate-x-fn
+										(*
+											(thumb-cluster-key-column-curvature
+												column
+												row-parent-absolute-index
+											)
+											row-range-sign
+										)
+										(translate-fn
+											[
+												0
+												(*
+													row-range-sign
+													(+
+														(/
+															(thumb-cluster-key-inter-row-margin
+																column
+																row-parent-absolute-index
+															)
+															2
+														)
+														(thumb-cluster-key-outer-height
+															column
+															row-parent-absolute-index
+														)
+													)
+												)
+												0
+											]
+											child-shape
+										)
+									)
+								)
+							)
+							(rotate-x-fn
+								(*
+									(thumb-cluster-key-column-curvature column row)
+									row-range-sign
+								)
 								(translate-fn
 									[
 										0
 										(*
 											(/
 												(+
-													(thumb-cluster-key-inter-row-margin
-														column
-														this-row-index
-													)
 													(thumb-cluster-key-outer-height
 														column
-														this-row-index
+														row
+													)
+													(thumb-cluster-key-inter-row-margin
+														column
+														row
 													)
 												)
 												2
 											)
-											row-range-step
+											row-range-sign
 										)
 										0
 									]
-									(rotate-x-fn
-										(*
-											(thumb-cluster-key-column-curvature
-												column
-												this-row-index
-											)
-											row-range-step
-										)
-										(translate-fn
-											[
-												0
-												(*
-													(/
-														(+
-															(thumb-cluster-key-outer-height
-																column
-																(+ this-row-index row-range-step)
-															)
-															(thumb-cluster-key-inter-row-margin
-																column
-																this-row-index
-															)
-														)
-														2
-													)
-													row-range-step
-												)
-												0
-											]
-											shape-step
-										)
-									)
+									adjusted-shape
 								)
 							)
+							row-parent-relative-indices
 						)
-						adjusted-shape
-						row-indices
 					)
 				)
 
 			placed-in-column-and-row
 				(if (== thumb-cluster-columns-middle-index column)
 					placed-in-column
-					(reduce
-						(fn [shape-step column-step]
-							(let
-								[
-									this-column-index
-										(+
+					(translate-fn
+						[
+							(/
+								(+
+									(*
+										(thumb-cluster-key-inter-column-margin
 											thumb-cluster-columns-middle-index
-											(* column-step column-range-step)
+											row
 										)
-								]
+										column-range-sign
+									)
+									(*
+										(thumb-cluster-key-outer-width
+											thumb-cluster-columns-middle-index
+											row
+										)
+										(- column-range-sign)
+									)
+								)
+								2
+							)
+							0
+							0
+						]
+						(reduce
+							(fn [child-step column-parent-relative-index]
+								(let
+									[
+										column-parent-absolute-index
+											(+
+												thumb-cluster-columns-middle-index
+												(*
+													column-parent-relative-index
+													column-range-sign
+												)
+											)
+									]
+									(rotate-y-fn
+										(*
+											(thumb-cluster-key-row-curvature
+												column-parent-absolute-index
+												row
+											)
+											column-range-sign
+										)
+										(translate-fn
+											[
+												(*
+													column-range-sign
+													(+
+														(/
+															(thumb-cluster-key-inter-column-margin
+																column-parent-absolute-index
+																row
+															)
+															2
+														)
+														(thumb-cluster-key-outer-width
+															column-parent-absolute-index
+															row
+														)
+													)
+												)
+												0
+												0
+											]
+											child-step
+										)
+									)
+								)
+							)
+							(rotate-y-fn
+								(*
+									(thumb-cluster-key-row-curvature column row)
+									column-range-sign
+								)
 								(translate-fn
 									[
 										(*
 											(/
 												(+
 													(thumb-cluster-key-outer-width
-														this-column-index
+														column
 														row
 													)
 													(thumb-cluster-key-inter-column-margin
-														this-column-index
+														column
 														row
 													)
 												)
 												2
 											)
-											column-range-step
+											column-range-sign
 										)
 										0
 										0
 									]
-									(rotate-y-fn
-										(*
-											(thumb-cluster-key-row-curvature
-												this-column-index
-												row
-											)
-											column-range-step
-										)
-										(translate-fn
-											[
-												(*
-													(/
-														(+
-															(thumb-cluster-key-outer-width
-																(+
-																	this-column-index
-																	column-range-step
-																)
-																row
-															)
-															(thumb-cluster-key-inter-column-margin
-																this-column-index
-																row
-															)
-														)
-														2
-													)
-													column-range-step
-												)
-												0
-												0
-											]
-											shape-step
-										)
-									)
+									placed-in-column
 								)
 							)
+							column-parent-relative-indices
 						)
-						placed-in-column
-						column-indices
 					)
 				)
 		]

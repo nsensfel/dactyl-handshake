@@ -43,10 +43,10 @@
 (def wall-thickness 2)
 
 ;; Margin between two rows (vertical space between keys).
-(defn key-inter-row-margin [_column _row] 3.0)
+(defn key-inter-row-margin [_column _row] 4.5)
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [_column _row] 3.0)
+(defn key-inter-column-margin [_column _row] 5.0)
 
 (def shell-thickness 4.5)
 
@@ -125,7 +125,8 @@
 ;; The default example has none.
 (defn key-offset [column row]
 	(cond
-		(and (== row rows-count) (== column columns-count)) true ;; impossible cond.
+		(and (== row rows-count) (== column columns-count)) [0 0 0] ;; impossible cond.
+		(and (>= row rows-middle-index) (== column columns-middle-index)) [0 0 -3]
 		:else [0 0 0]
 	)
 )
@@ -139,11 +140,11 @@
 		(== row rows-middle-index) ;; center row is not titled.
 			0.0
 
-		(and (== column 0) (== row rows-last-index))
-			0.0
-
 		(and (== column 0) (== row (dec rows-last-index)))
-			(* 1.3 columns-base-curvature) ;; pinky is shorter
+			(* 1 columns-base-curvature) ;; pinky is shorter
+
+		(== row rows-last-index)
+			(* -0.5 columns-base-curvature)
 
 		(and
 			(> row rows-middle-index)
@@ -184,10 +185,20 @@
 (def thumb-cluster-rows-base-curvature -0.05)
 
 ;; Margin between two rows (vertical space between keys).
-(defn thumb-cluster-key-inter-row-margin [column row] 2)
+(defn thumb-cluster-key-inter-row-margin [column row]
+	(cond
+		(and
+			(== column thumb-cluster-columns-middle-index)
+			(== row (dec thumb-cluster-columns-last-index))
+		)
+			6
+
+		:else 2
+	)
+)
 
 ;; Margin between two columns (horizontal space between keys).
-(defn thumb-cluster-key-inter-column-margin [column row] 2)
+(defn thumb-cluster-key-inter-column-margin [_column _row] 2)
 
 (defn thumb-cluster-key-type [column row]
 	(if
@@ -564,21 +575,12 @@
 						[
 							0
 							(/
-								(+
-									(*
-										(key-inter-row-margin
-											column
-											rows-middle-index
-										)
-										row-range-sign
+								(*
+									(key-outer-height
+										column
+										rows-middle-index
 									)
-									(*
-										(key-outer-height
-											column
-											rows-middle-index
-										)
-										(- row-range-sign)
-									)
+									(- row-range-sign)
 								)
 								2
 							)
@@ -608,12 +610,9 @@
 												(*
 													row-range-sign
 													(+
-														(/
-															(key-inter-row-margin
-																column
-																row-parent-absolute-index
-															)
-															2
+														(key-inter-row-margin
+															column
+															row-parent-absolute-index
 														)
 														(key-outer-height
 															column
@@ -639,14 +638,8 @@
 										(*
 											(/
 												(+
-													(key-outer-height
-														column
-														row
-													)
-													(key-inter-row-margin
-														column
-														row
-													)
+													(key-outer-height column row)
+													(key-inter-row-margin column row)
 												)
 												2
 											)
@@ -668,20 +661,11 @@
 					(translate-fn
 						[
 							(/
-								(+
-									(*
-										column-range-sign
-										(key-inter-column-margin
-											columns-middle-index
-											row
-										)
-									)
-									(*
-										(- column-range-sign)
-										(key-outer-width
-											columns-middle-index
-											row
-										)
+								(*
+									(- column-range-sign)
+									(key-outer-width
+										columns-middle-index
+										row
 									)
 								)
 								2

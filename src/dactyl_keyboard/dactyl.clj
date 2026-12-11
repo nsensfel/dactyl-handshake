@@ -17,6 +17,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 (declare rows-last-index)
 (declare columns-last-index)
+(declare rows-middle-index)
+(declare columns-middle-index)
 (declare thumb-cluster-rows-last-index)
 (declare thumb-cluster-columns-last-index)
 
@@ -43,10 +45,18 @@
 (def wall-thickness 2)
 
 ;; Margin between two rows (vertical space between keys).
-(defn key-inter-row-margin [_column _row] 4.5)
+(defn key-inter-row-margin [column row]
+	(cond
+		(and (> row rows-middle-index) (== column 0)) 4
+		(== row rows-last-index) 7
+		(and (> row rows-middle-index) (> column 0)) 0
+		(< row rows-middle-index) 7.5
+		:else 4.5
+	)
+)
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [_column _row] 5.0)
+(defn key-inter-column-margin [_column _row] 2.5)
 
 (def shell-thickness 4.5)
 
@@ -55,7 +65,7 @@
 
 ;; Total number of rows for the keyboard.
 ;; Rows are horizontal lines. Higher numbers increase the number of lines.
-(def rows-count 5)
+(def rows-count 6)
 
 ;; Total number of columns for the keyboard.
 ;; Columns are vertical lines. Higher numbers increase the length of lines.
@@ -75,11 +85,11 @@
 (def columns-base-curvature (/ pi (- 12 6)))
 
 ;; Base curvature of the rows (rads).
-(def rows-base-curvature (/ pi 64))
+(def rows-base-curvature 0);;(/ pi 64))
 
 ;; Lets you specify conditions for a key to use the 1-5u format.
 ;; The default example has none.
-(defn key-type [column row]
+(defn key-type [column _row]
 	(cond
 		(= column 99) :s1-5u-horizontal
 		:else :s1u
@@ -115,7 +125,7 @@
 				(== row 1)
 			)
 		)
-			:void
+			:void-no-walls
 
 		:else :socket
 	)
@@ -126,7 +136,13 @@
 (defn key-offset [column row]
 	(cond
 		(and (== row rows-count) (== column columns-count)) [0 0 0] ;; impossible cond.
-		(and (>= row rows-middle-index) (== column columns-middle-index)) [0 0 -3]
+		(and (>= row rows-middle-index) (== column columns-middle-index))
+			(if (== row rows-last-index)
+				[0 0 2]
+				[0 0 -3]
+			)
+		(and (> row rows-middle-index) (== column 0)) [0 0 10]
+		(and (== row rows-last-index) (> column 0)) [0 0 5]
 		:else [0 0 0]
 	)
 )
@@ -140,18 +156,17 @@
 		(== row rows-middle-index) ;; center row is not titled.
 			0.0
 
-		(and (== column 0) (== row (dec rows-last-index)))
-			(* 1 columns-base-curvature) ;; pinky is shorter
+		;;(and (== column 0) (> row rows-middle-index))
+			;;(* 1.2 columns-base-curvature) ;; pinky is shorter
 
 		(== row rows-last-index)
-			(* -0.5 columns-base-curvature)
+			(* 0.2 columns-base-curvature)
 
 		(and
 			(> row rows-middle-index)
 			(not (== column columns-last-index))
 		)
 			(* 0.5 columns-base-curvature)
-
 
 		(and (>= row rows-middle-index) (== column columns-middle-index))
 			(* 0.9 columns-base-curvature) ;; middle finger is longer.
@@ -181,7 +196,7 @@
 (def thumb-cluster-columns-count 3)
 (def thumb-cluster-rows-middle-index 0)
 (def thumb-cluster-columns-middle-index 1)
-(def thumb-cluster-columns-base-curvature 0.1)
+(def thumb-cluster-columns-base-curvature -0.1)
 (def thumb-cluster-rows-base-curvature -0.05)
 
 ;; Margin between two rows (vertical space between keys).
@@ -233,16 +248,17 @@
 				(== column thumb-cluster-columns-last-index)
 			)
 		)
-			[0 0 0.1]
+			[0 0 10]
+		(== row thumb-cluster-rows-last-index) [0 0 8]
 		:else [0 0 0]
 	)
 )
 
-(defn thumb-cluster-key-column-curvature [column row]
+(defn thumb-cluster-key-column-curvature [_column _row]
 	thumb-cluster-columns-base-curvature
 )
 
-(defn thumb-cluster-key-row-curvature [column row]
+(defn thumb-cluster-key-row-curvature [_column _row]
 	thumb-cluster-rows-base-curvature
 )
 
@@ -266,6 +282,17 @@
 			[(Math/cos angle)     0 (Math/sin angle)]
 			[0                    1 0]
 			[(- (Math/sin angle)) 0 (Math/cos angle)]
+		]
+		position
+	)
+)
+
+(defn rotate-around-z [angle position]
+	(mmul
+		[
+			[(Math/cos angle) (- (Math/sin angle)) 0]
+			[(Math/sin angle) (Math/cos angle)     0]
+			[0                0                    1]
 		]
 		position
 	)
@@ -304,7 +331,7 @@
 )
 
 ;; Why different sizes?
-(def key-sockets-1u-outer-width (+ key-sockets-inner-width 3.2))
+(def key-sockets-1u-outer-width 19.05)
 (def key-sockets-1u-outer-height key-sockets-1u-outer-width)
 
 (def key-sockets-1-5u-horizontal-outer-width (* 1.5 key-sockets-1u-outer-width))
@@ -538,6 +565,7 @@
 		translate-fn
 		rotate-x-fn
 		rotate-y-fn
+		rotate-z-fn
 		column
 		row
 		shape
@@ -772,6 +800,7 @@
 		translate
 		(fn [angle obj] (rotate angle [1 0 0] obj))
 		(fn [angle obj] (rotate angle [0 1 0] obj))
+		(fn [angle obj] (rotate angle [0 0 1] obj))
 		column
 		row
 		shape
@@ -784,6 +813,7 @@
 		(partial map +)
 		rotate-around-x
 		rotate-around-y
+		rotate-around-z
 		column
 		row
 		position
@@ -877,8 +907,6 @@
 	)
 )
 
-(def key-socket-almost-corner-offset 4)
-
 ;;;; Placement around socket, relative generic functions ;;;;;;;;;;;;;;;;;;;;;;;
 (defn shape-place-at-sized-key-sockets-top-middle-relative
 	[
@@ -914,7 +942,7 @@
 
 (defn shape-place-at-sized-key-sockets-right-middle-relative
 	[
-		height
+		_height
 		width
 		shape
 	]
@@ -1428,11 +1456,7 @@
 				[
 					column columns-index-list
 					row rows-index-list
-					:when
-						(and
-							(key-is-not-void? (dec column) row)
-							(key-is-not-void? column row)
-						)
+					:when (key-is-not-void? (dec column) row)
 				]
 				(hull-triangle-mesh
 					(key-socket-place-absolute-dot
@@ -1501,8 +1525,8 @@
 						(and
 							(key-is-not-void? (dec column) (dec row))
 							(key-is-not-void? (dec column) row)
-							(key-is-not-void? column (dec row))
-							(key-is-not-void? column row)
+							;;(key-is-not-void? column (dec row))
+							;;(key-is-not-void? column row)
 						)
 				]
 				(hull-triangle-mesh
@@ -1563,13 +1587,16 @@
 		translate-fn
 		rotate-x-fn
 		rotate-y-fn
+		rotate-z-fn
 		column
 		row
 		shape
 	]
 	(let*
 		[
-			column-range-sign (if (< thumb-cluster-columns-middle-index column) 1 -1)
+			column-range-sign
+				(if (< thumb-cluster-columns-middle-index column) 1 -1)
+
 			column-parent-relative-indices
 				(reverse
 					(if (< thumb-cluster-columns-middle-index column)
@@ -1600,21 +1627,12 @@
 						[
 							0
 							(/
-								(+
-									(*
-										(thumb-cluster-key-inter-row-margin
-											column
-											thumb-cluster-rows-middle-index
-										)
-										row-range-sign
+								(*
+									(thumb-cluster-key-outer-height
+										column
+										thumb-cluster-rows-middle-index
 									)
-									(*
-										(thumb-cluster-key-outer-height
-											column
-											thumb-cluster-rows-middle-index
-										)
-										(- row-range-sign)
-									)
+									(- row-range-sign)
 								)
 								2
 							)
@@ -1644,12 +1662,9 @@
 												(*
 													row-range-sign
 													(+
-														(/
-															(thumb-cluster-key-inter-row-margin
-																column
-																row-parent-absolute-index
-															)
-															2
+														(thumb-cluster-key-inter-row-margin
+															column
+															row-parent-absolute-index
 														)
 														(thumb-cluster-key-outer-height
 															column
@@ -1704,20 +1719,11 @@
 					(translate-fn
 						[
 							(/
-								(+
-									(*
-										(thumb-cluster-key-inter-column-margin
-											thumb-cluster-columns-middle-index
-											row
-										)
-										column-range-sign
-									)
-									(*
-										(thumb-cluster-key-outer-width
-											thumb-cluster-columns-middle-index
-											row
-										)
-										(- column-range-sign)
+								(*
+									(- column-range-sign)
+									(thumb-cluster-key-outer-width
+										thumb-cluster-columns-middle-index
+										row
 									)
 								)
 								2
@@ -1816,6 +1822,7 @@
 		(partial map +)
 		rotate-around-x
 		rotate-around-y
+		rotate-around-z
 		column
 		row
 		position
@@ -1827,6 +1834,7 @@
 		translate-fn
 		rotate-x-fn
 		rotate-y-fn
+		rotate-z-fn
 		column
 		row
 		shape
@@ -1841,40 +1849,44 @@
 				)
 		]
 		(translate-fn
-			(key-get-position columns-last-index 0 [0 0 0])
+			(key-get-position columns-last-index 1 [0 0 0])
 			(rotate-y-fn
 				keyboard-tenting-angle
-				(rotate-y-fn
-					(/ pi 2)
-					(translate-fn
-						;; Trying to set it at the top of the base keyboard key,
-						;; but that's not quite right. This may be related to
-						;; the computation being centered around a row and column.
-						[
-							(+
-								(/ (key-outer-height columns-last-index 0) -2)
-								(/
-									(+
-										(thumb-cluster-key-outer-width
-											thumb-cluster-columns-last-index
-											0
+				(rotate-z-fn
+					(* pi -0.15)
+					(rotate-y-fn
+						(/ pi 2)
+						(translate-fn
+							;; Trying to set it at the top of the base keyboard key,
+							;; but that's not quite right. This may be related to
+							;; the computation being centered around a row and column.
+							[
+								(+
+									(/ (key-outer-height columns-last-index 0) -2)
+									(/
+										(+
+											(thumb-cluster-key-outer-width
+												thumb-cluster-columns-last-index
+												0
+											)
+											top-x
 										)
-										top-x
+										-1.2
 									)
-									-2
 								)
+								(+ (/ (key-outer-width columns-last-index 0) 2) -8)
+								;; Guessing...
+								0;;(+ wall-xy-offset key-sockets-thickness)
+							]
+							(thumb-cluster-key-apply-base-geometry
+								translate-fn
+								rotate-x-fn
+								rotate-y-fn
+								rotate-z-fn
+								column
+								row
+								shape
 							)
-							(+ (/ (key-outer-width columns-last-index 0) 2) -5)
-							;; Guessing...
-							(+ wall-xy-offset key-sockets-thickness)
-						]
-						(thumb-cluster-key-apply-base-geometry
-							translate-fn
-							rotate-x-fn
-							rotate-y-fn
-							column
-							row
-							shape
 						)
 					)
 				)
@@ -1888,6 +1900,7 @@
 		translate
 		(fn [angle obj] (rotate angle [1 0 0] obj))
 		(fn [angle obj] (rotate angle [0 1 0] obj))
+		(fn [angle obj] (rotate angle [0 0 1] obj))
 		column
 		row
 		shape
@@ -1900,6 +1913,7 @@
 		(partial map +)
 		rotate-around-x
 		rotate-around-y
+		rotate-around-z
 		column
 		row
 		position
@@ -2654,8 +2668,8 @@
 		]
 		(union
 			(case-upper-lip-shapes
-				xy-offset
-				z-offset
+				(/ xy-offset 2)
+				(/ z-offset 2)
 
 				place-function-1
 				direction-1
@@ -2666,8 +2680,8 @@
 				shape-2
 			)
 			(case-enclosed-lip-shapes
-				xy-offset
-				z-offset
+				(/ xy-offset 2)
+				(/ z-offset 2)
 
 				place-function-1
 				direction-1
@@ -2697,30 +2711,30 @@
 		]
 		(union
 			(case-upper-lip-shapes
-				xy-offset-1
-				z-offset-1
+				(/ xy-offset-1 2)
+				(/ z-offset-1 2)
 
 				place-function-1
 				direction-1
 				shape-1
 
-				xy-offset-2
-				z-offset-2
+				(/ xy-offset-2 2)
+				(/ z-offset-2 2)
 
 				place-function-2
 				direction-2
 				shape-2
 			)
 			(case-enclosed-lip-shapes
-				xy-offset-1
-				z-offset-1
+				(/ xy-offset-1 2)
+				(/ z-offset-1 2)
 
 				place-function-1
 				direction-1
 				shape-1
 
-				xy-offset-2
-				z-offset-2
+				(/ xy-offset-2 2)
+				(/ z-offset-2 2)
 
 				place-function-2
 				direction-2
@@ -3045,7 +3059,17 @@
 					[0 0 0]
 				)
 		]
-		(- tcz bz)
+		(-
+			tcz
+			bz
+			(/
+				(thumb-cluster-key-outer-height
+					thumb-cluster-columns-middle-index
+					thumb-cluster-rows-middle-index
+				)
+				1.9
+			)
+		)
 	)
 )
 
@@ -3079,7 +3103,7 @@
 			(union
 				(when (not (= (key-status x 0) :void-no-walls))
 					(offset-wall-and-case-upper-lip-shapes-between-keys
-						(* wall-xy-offset 2)
+						0;;(* wall-xy-offset 2)
 						(* wall-z-offset 2)
 						x
 						0
@@ -3207,7 +3231,7 @@
 			(union
 				(when (not (== x (dec columns-count)))
 					(offset-wall-and-case-upper-lip-shapes-between-keys
-						(* wall-xy-offset 2)
+						0;;(* wall-xy-offset 2)
 						(* wall-z-offset 2)
 
 						x
@@ -3429,7 +3453,7 @@
 			)
 		)
 		(offset-wall-and-case-upper-lip-shapes-between-keys
-			(* wall-xy-offset 2)
+			0;;(* wall-xy-offset 2)
 			(* wall-z-offset 2)
 
 			0
@@ -3458,7 +3482,7 @@
 			]
 		)
 		(offset-wall-and-case-upper-lip-shapes-between-keys
-			(* wall-xy-offset 2)
+			0;;(* wall-xy-offset 2)
 			(* wall-z-offset 2)
 
 			(dec columns-last-index)
@@ -3505,7 +3529,7 @@
 				0
 			]
 
-			(* wall-xy-offset 2)
+			0;;(* wall-xy-offset 2)
 			(* wall-z-offset 2)
 			0
 			0
@@ -3533,13 +3557,13 @@
 			(union
 				(let
 					[
-						lip-multiplier-a (if (== x 0) 1 2.6)
-						lip-multiplier-b (if (== (dec x) 0) 1 2.6)
+						lip-multiplier-a (if (== x 0) 1 1)
+						lip-multiplier-b (if (== (dec x) 0) 1 1)
 					]
 					(union
 						;; south lip
-						(if (== x thumb-cluster-columns-last-index)
-							(case-upper-lip-shapes
+						(if (>= x thumb-cluster-columns-middle-index)
+							(case-upper-and-enclosed-lip-shapes
 								(* lip-multiplier-a wall-xy-offset)
 								(* lip-multiplier-a wall-z-offset)
 
@@ -3739,7 +3763,7 @@
 				)
 			)
 		)
-		(case-upper-lip-shapes
+		(case-upper-and-enclosed-lip-shapes
 			wall-xy-offset
 			wall-z-offset
 
@@ -3761,59 +3785,7 @@
 				key-socket-centered-location-dot
 			)
 		)
-		(case-enclosed-lip-shapes
-			wall-xy-offset
-			wall-z-offset
-
-			(partial shape-place-at-thumb-cluster-key 0 0)
-			:west
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
-
-			(partial shape-place-at-thumb-cluster-key 0 0)
-			:south
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
-		)
-		(case-upper-lip-shapes
-			wall-xy-offset
-			wall-z-offset
-
-			(partial
-				shape-place-at-thumb-cluster-key
-				0
-				thumb-cluster-rows-last-index
-			)
-			:west
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				thumb-cluster-rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
-
-			(partial
-				shape-place-at-thumb-cluster-key
-				0
-				thumb-cluster-rows-last-index
-			)
-			:north
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				thumb-cluster-rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
-		)
-		(case-enclosed-lip-shapes
+		(case-upper-and-enclosed-lip-shapes
 			wall-xy-offset
 			wall-z-offset
 
@@ -3862,8 +3834,8 @@
 		)
 		(hull-to-ground
 			(case-upper-lip-shapes
-				(* 2.6 wall-xy-offset)
-				(* 2.6 wall-z-offset)
+				(* 4 wall-xy-offset)
+				(* 2 wall-z-offset)
 
 				(partial shape-place-at-thumb-cluster-key
 					thumb-cluster-columns-last-index
@@ -4114,6 +4086,7 @@
 	(difference
 		(union
 			key-sockets-all-shapes
+			;;key-caps-all-shapes
 			key-sockets-interconnecting-mesh-shape
 			thumb-cluster-key-sockets-all-shapes
 			thumb-cluster-key-sockets-interconnecting-mesh-shape
@@ -4183,4 +4156,4 @@
 ;;	)
 ;;)
 
-(defn -main [dum] 1)  ; dummy to make it easier to batch
+(defn -main [_dum] 1)  ; dummy to make it easier to batch

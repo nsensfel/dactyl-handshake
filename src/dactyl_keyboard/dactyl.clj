@@ -47,16 +47,24 @@
 ;; Margin between two rows (vertical space between keys).
 (defn key-inter-row-margin [column row]
 	(cond
-		(and (> row rows-middle-index) (== column 0)) 4
+		(and (== row (inc rows-middle-index)) (== column 0)) 12
+		(and (== row (+ rows-middle-index 2)) (== column 0)) -12
+		(and (<= row rows-middle-index) (== column 0)) 8
 		(== row rows-last-index) 7
 		(and (> row rows-middle-index) (> column 0)) 0
 		(< row rows-middle-index) 7.5
+		(== column columns-last-index) 6.5
 		:else 4.5
 	)
 )
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [_column _row] 2.5)
+(defn key-inter-column-margin [column _row]
+	(cond
+		(== column columns-last-index) 6
+		:else 2.5
+	)
+)
 
 (def shell-thickness 4.5)
 
@@ -111,17 +119,10 @@
 		(< column 0) :void-no-walls
 		(< row 0) :void-no-walls
 
-		;; Actual configuration:
-		(and
-			(== column columns-last-index)
-			(== row 0)
-		)
-			:void-no-walls
-
 		(and
 			(== column columns-last-index)
 			(or
-				(== row 2)
+				(== row 0)
 				(== row 1)
 			)
 		)
@@ -138,11 +139,43 @@
 		(and (== row rows-count) (== column columns-count)) [0 0 0] ;; impossible cond.
 		(and (>= row rows-middle-index) (== column columns-middle-index))
 			(if (== row rows-last-index)
-				[0 0 2]
+				[0 0 8]
 				[0 0 -3]
 			)
-		(and (> row rows-middle-index) (== column 0)) [0 0 10]
-		(and (== row rows-last-index) (> column 0)) [0 0 5]
+		(and (== row (inc rows-middle-index)) (== column 0)) [0 0 20]
+		(and (== row (+ 2 rows-middle-index)) (== column 0)) [0 0 40]
+		(and (== row rows-middle-index) (== column 0)) [0 0 10]
+		(and (== row (dec rows-middle-index)) (== column 0)) [0 0 5]
+		(and (== row rows-last-index) (> column 0)) [0 0 10]
+		:else [0 0 0]
+	)
+)
+
+;; Lets you specify specific key rotation (post offset).
+;; The default example has none.
+(defn key-rotation [column row]
+	(cond
+		(and
+			(== column 0)
+			(== row (inc rows-middle-index))
+		)
+			[(* 0.2 pi) 0 0]
+
+		(and
+			(== column 0)
+			(== row (+ 2 rows-middle-index))
+		)
+			[(* 0.25 pi) 0 0]
+
+		(and
+			(== column 0)
+			(== row (dec rows-middle-index))
+		)
+			[(* 0.03 pi) 0 0]
+
+		(== column columns-last-index)
+			[0 (* -0.1 pi) 0]
+
 		:else [0 0 0]
 	)
 )
@@ -224,7 +257,7 @@
 				(== column thumb-cluster-columns-last-index)
 			)
 		)
-		:s1-5u-vertical
+		:s1u ;;:s1-5u-vertical
 		:s1u
 	)
 )
@@ -250,6 +283,12 @@
 		)
 			[0 0 10]
 		(== row thumb-cluster-rows-last-index) [0 0 8]
+		:else [0 0 0]
+	)
+)
+
+(defn thumb-cluster-key-rotation [column row]
+	(cond
 		:else [0 0 0]
 	)
 )
@@ -590,10 +629,24 @@
 					)
 				)
 
+			rotations (key-rotation column row)
+			rotation-x (nth rotations 0)
+			rotation-y (nth rotations 1)
+			rotation-z (nth rotations 2)
+
 			adjusted-shape
 				(translate-fn
 					(key-offset column row)
-					shape
+					(rotate-x-fn
+						rotation-x
+						(rotate-y-fn
+							rotation-y
+							(rotate-z-fn
+								rotation-z
+								shape
+							)
+						)
+					)
 				)
 
 			placed-in-column
@@ -1614,10 +1667,24 @@
 					)
 				)
 
+			rotations (thumb-cluster-key-rotation column row)
+			rotation-x (nth rotations 0)
+			rotation-y (nth rotations 1)
+			rotation-z (nth rotations 2)
+
 			adjusted-shape
 				(translate-fn
 					(thumb-cluster-key-offset column row)
-					shape
+					(rotate-x-fn
+						rotation-x
+						(rotate-y-fn
+							rotation-y
+							(rotate-z-fn
+								rotation-z
+								shape
+							)
+						)
+					)
 				)
 
 			placed-in-column
@@ -1853,7 +1920,7 @@
 			(rotate-y-fn
 				keyboard-tenting-angle
 				(rotate-z-fn
-					(* pi -0.15)
+					(* pi -0.25)
 					(rotate-y-fn
 						(/ pi 2)
 						(translate-fn
@@ -1874,7 +1941,7 @@
 										-1.2
 									)
 								)
-								(+ (/ (key-outer-width columns-last-index 0) 2) -8)
+								(+ (/ (key-outer-width columns-last-index 0) 2) -14)
 								;; Guessing...
 								0;;(+ wall-xy-offset key-sockets-thickness)
 							]
@@ -3945,32 +4012,6 @@
 				thumb-cluster-columns-last-index
 				thumb-cluster-rows-last-index
 				:top-right-corner
-				key-socket-centered-location-dot
-			)
-		)
-		(hull-triangle-mesh
-			(shape-place-at-key-sockets-absolute
-				(dec columns-last-index)
-				rows-middle-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				(dec columns-last-index)
-				rows-middle-index
-				:bottom-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:bottom-right-corner
 				key-socket-centered-location-dot
 			)
 		)

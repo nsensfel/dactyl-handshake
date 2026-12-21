@@ -59,8 +59,16 @@
 )
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [column _row]
+(defn key-inter-column-margin [column row]
 	(cond
+		(>= row rows-middle-index)
+			(*
+				(if (== column 0)
+					5
+					2.5
+				)
+				(+ 2 (- row rows-middle-index))
+			)
 		(== column columns-last-index) 6
 		:else 2.5
 	)
@@ -119,14 +127,20 @@
 		(< column 0) :void-no-walls
 		(< row 0) :void-no-walls
 
-		(and
-			(== column columns-last-index)
-			(or
-				(== row 0)
-				(== row 1)
+		;; Thumb-cluster side
+		(== column columns-last-index)
+			(cond
+				;; Too close, the walls would clip into it.
+				(or (== row 0) (== row 1)) :void-no-walls
+
+				;; The walls can stay.
+				(== row 2) :void
+
+				;; Can't reach this without wrist movement.
+				(== row 3) :filled
+
+				:else :socket
 			)
-		)
-			:void-no-walls
 
 		:else :socket
 	)
@@ -136,16 +150,25 @@
 ;; The default example has none.
 (defn key-offset [column row]
 	(cond
-		(and (== row rows-count) (== column columns-count)) [0 0 0] ;; impossible cond.
+		;; impossible cond.
+		(and (>= row rows-count) (>= column columns-count)) [0 0 0]
+
+		(== column 0) ;; Pinky. Tough to reach anything.
+			(cond
+				(== row (inc rows-middle-index)) [0 0 20]
+				(== row (+ 2 rows-middle-index)) [0 0 40]
+				(== row rows-middle-index) [0 0 10]
+				(== row (dec rows-middle-index)) [0 0 5]
+
+				:else [0 0 0]
+			)
+
 		(and (>= row rows-middle-index) (== column columns-middle-index))
 			(if (== row rows-last-index)
 				[0 0 8]
 				[0 0 -3]
 			)
-		(and (== row (inc rows-middle-index)) (== column 0)) [0 0 20]
-		(and (== row (+ 2 rows-middle-index)) (== column 0)) [0 0 40]
-		(and (== row rows-middle-index) (== column 0)) [0 0 10]
-		(and (== row (dec rows-middle-index)) (== column 0)) [0 0 5]
+
 		(and (== row rows-last-index) (> column 0)) [0 0 10]
 		:else [0 0 0]
 	)
@@ -155,23 +178,13 @@
 ;; The default example has none.
 (defn key-rotation [column row]
 	(cond
-		(and
-			(== column 0)
-			(== row (inc rows-middle-index))
-		)
-			[(* 0.2 pi) 0 0]
-
-		(and
-			(== column 0)
-			(== row (+ 2 rows-middle-index))
-		)
-			[(* 0.25 pi) 0 0]
-
-		(and
-			(== column 0)
-			(== row (dec rows-middle-index))
-		)
-			[(* 0.03 pi) 0 0]
+		(== column 0) ;; Pinky.
+			(case (- rows-middle-index row)
+				-1 [(* 0.03 pi) 0 0]
+				1 [(* 0.2 pi) 0 0]
+				2 [(* 0.25 pi) 0 0]
+				:else [0 0 0]
+			)
 
 		(== column columns-last-index)
 			[0 (* -0.1 pi) 0]
@@ -1920,7 +1933,7 @@
 			(rotate-y-fn
 				keyboard-tenting-angle
 				(rotate-z-fn
-					(* pi -0.25)
+					(* pi -0.18)
 					(rotate-y-fn
 						(/ pi 2)
 						(translate-fn

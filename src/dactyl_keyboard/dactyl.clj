@@ -44,71 +44,139 @@
 ;; FIXME: is it really? Difference with shell-thickness need explaining.
 (def wall-thickness 2)
 
+;; Total number of rows for the keyboard.
+;; Rows are horizontal lines. Higher numbers increase the number of lines.
+(defn rows-count [board]
+	(case board
+		:main 6
+		:thumb-cluster 2
+		:else 0
+	)
+)
+
+;; Total number of columns for the keyboard.
+;; Columns are vertical lines. Higher numbers increase the length of lines.
+(defn columns-count [board]
+	(case board
+		:main 5
+		:thumb-cluster 3
+		:else 0
+	)
+)
+
+;; Index (0 based) of the row to be considered as the middle one.
+(defn rows-middle-index [board]
+	(case board
+		:main (- (rows-count board) 3)
+		:thumb-cluster 0
+		:else 0
+	)
+)
+
+;; Index (0 based) of the column to be considered as the middle one.
+(defn columns-middle-index [board]
+	(case board
+		:main 2
+		:thumb-cluster 1
+		:else 0
+	)
+)
+
+;; Base curvature of the columns (rads).
+(defn columns-base-curvature [board]
+	(case board
+		:main (/ pi (- 12 6))
+		:thumb-cluster -0.1
+		:else 0
+	)
+)
+
+;; Base curvature of the rows (rads).
+(defn rows-base-curvature [board]
+	(case board
+		:main 0
+		:thumb-cluster -0.05
+		:else 0
+	)
+)
+
+;; Lets you specify conditions for a key to use the 1-5u format.
+;; The default example has none.
+(defn key-type [board column _row]
+	(case board
+		:main
+			(cond
+				(= column 99) :s1-5u-horizontal
+				:else :s1u
+			)
+
+		:thumb-cluster :s1u
+		:else 0
+	)
+)
+
 ;; Margin between two rows (vertical space between keys).
-(defn key-inter-row-margin [column row]
-	(cond
-		(and (== row (inc rows-middle-index)) (== column 0)) 12
-		(and (== row (+ rows-middle-index 2)) (== column 0)) -12
-		(and (<= row rows-middle-index) (== column 0)) 8
-		(== row rows-last-index) 7
-		(and (> row rows-middle-index) (> column 0)) 0
-		(< row rows-middle-index) 7.5
-		(== column columns-last-index) 6.5
-		:else 4.5
+(defn key-inter-row-margin [board column row]
+	(case board
+		:main
+			(let
+				[
+					this-rows-middle-index (rows-middle-index board)
+					this-rows-last-index (rows-last-index board)
+					this-columns-last-index (columns-last-index board)
+				]
+				(cond
+					(and (== row (+ this-rows-middle-index 2)) (== column 0)) -12
+					(and (== row (+ this-rows-middle-index 1)) (== column 0)) 12
+					(and (<= row this-rows-middle-index) (== column 0)) 8
+					(== row this-rows-last-index) 7
+					(and (> row this-rows-middle-index) (> column 0)) 0
+					(< row this-rows-middle-index) 7.5
+					(== column this-columns-last-index) 6.5
+					:else 4.5
+				)
+			)
+
+		:thumb-cluster
+			(cond
+				(and
+					(== column (columns-middle-index board))
+					(== row (dec (columns-last-index board)))
+				)
+					6
+
+				:else 2
+			)
+
+		:else 0.0
 	)
 )
 
 ;; Margin between two columns (horizontal space between keys).
-(defn key-inter-column-margin [column row]
-	(cond
-		(>= row rows-middle-index)
-			(*
-				(if (== column 0)
-					5
-					2.5
+(defn key-inter-column-margin [board column row]
+	(case board
+		:main
+			(let
+				[
+					this-rows-middle-index (rows-middle-index board)
+					this-columns-last-index (columns-last-index board)
+				]
+				(cond
+					(>= row this-rows-middle-index)
+						(*
+							(if (== column 0)
+								5
+								2.5
+							)
+							(+ 2 (- row this-rows-middle-index))
+						)
+					(== column this-columns-last-index) 6
+					:else 2.5
 				)
-				(+ 2 (- row rows-middle-index))
 			)
-		(== column columns-last-index) 6
-		:else 2.5
-	)
-)
 
-(def shell-thickness 4.5)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Main Keyboard Settings (excludes the thumb cluster) ;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;; Total number of rows for the keyboard.
-;; Rows are horizontal lines. Higher numbers increase the number of lines.
-(def rows-count 6)
-
-;; Total number of columns for the keyboard.
-;; Columns are vertical lines. Higher numbers increase the length of lines.
-(def columns-count 5)
-
-;; Index (0 based) of the row to be considered as the middle one.
-(def rows-middle-index (- rows-count 3))
-
-;; Index (0 based) of the column to be considered as the middle one.
-(def columns-middle-index 2)
-
-(def keyboard-center-height 20)
-
-(def keyboard-tenting-angle 0)
-
-;; Base curvature of the columns (rads).
-(def columns-base-curvature (/ pi (- 12 6)))
-
-;; Base curvature of the rows (rads).
-(def rows-base-curvature 0);;(/ pi 64))
-
-;; Lets you specify conditions for a key to use the 1-5u format.
-;; The default example has none.
-(defn key-type [column _row]
-	(cond
-		(= column 99) :s1-5u-horizontal
-		:else :s1u
+		:thumb-cluster
+		:else
 	)
 )
 
@@ -119,116 +187,201 @@
 ;; - It's filled in. :filled
 ;; - It's void. :void
 ;; - It's a void but without walls. :void-no-walls
-(defn key-status [column row]
-	(cond
-		;; Sanity checks:
-		(> column columns-last-index) :void-no-walls
-		(> row rows-last-index) :void-no-walls
-		(< column 0) :void-no-walls
-		(< row 0) :void-no-walls
+(defn key-status [board column row]
+	(case board
+		:main
+			(let
+				[
+					this-rows-middle-index (rows-middle-index board)
+					this-rows-last-index (rows-last-index board)
+				]
+				(cond
+					;; Sanity checks:
+					(> column this-columns-last-index) :void-no-walls
+					(> row this-rows-last-index) :void-no-walls
+					(< column 0) :void-no-walls
+					(< row 0) :void-no-walls
 
-		;; Thumb-cluster side
-		(== column columns-last-index)
-			(cond
-				;; Too close, the walls would clip into it.
-				(or (== row 0) (== row 1)) :void-no-walls
+					;; Thumb-cluster side
+					(== column this-columns-last-index)
+						(cond
+							;; Too close, the walls would clip into it.
+							(or (== row 0) (== row 1)) :void-no-walls
 
-				;; The walls can stay.
-				(== row 2) :void
+							;; The walls can stay.
+							(== row 2) :void
 
-				;; Can't reach this without wrist movement.
-				(== row 3) :filled
+							;; Can't reach this without wrist movement.
+							(== row 3) :filled
 
-				:else :socket
+							:else :socket
+						)
+
+					:else :socket
+				)
 			)
 
-		:else :socket
+		:thumb-cluster
+		:else :void
 	)
 )
 
 ;; Lets you specify specific key offset.
 ;; The default example has none.
-(defn key-offset [column row]
-	(cond
-		;; impossible cond.
-		(and (>= row rows-count) (>= column columns-count)) [0 0 0]
+(defn key-offset [board column row]
+	(case board
+		:main
+			(let
+				[
+					this-rows-middle-index (rows-middle-index board)
+					this-rows-last-index (rows-last-index board)
+					this-columns-middle-index (columns-middle-index board)
+					this-columns-last-index (columns-last-index board)
+				]
+				(cond
+					;; impossible cond.
+					(and
+						(>= row (rows-count board))
+						(>= column (columns-count board))
+					)
+						[0 0 0]
 
-		(== column 0) ;; Pinky. Tough to reach anything.
-			(cond
-				(== row (inc rows-middle-index)) [0 0 20]
-				(== row (+ 2 rows-middle-index)) [0 0 40]
-				(== row rows-middle-index) [0 0 10]
-				(== row (dec rows-middle-index)) [0 0 5]
+					(== column 0) ;; Pinky. Tough to reach anything.
+						(cond
+							(== row (+ 1 this-rows-middle-index)) [0 0 20]
+							(== row (+ 2 this-rows-middle-index)) [0 0 40]
+							(== row this-rows-middle-index) [0 0 10]
+							(== row (- this-rows-middle-index 1)) [0 0 5]
 
-				:else [0 0 0]
+							:else [0 0 0]
+						)
+
+					(and
+						(>= row this-rows-middle-index)
+						(== column this-columns-middle-index)
+					)
+						(if (== row this-rows-last-index)
+							[0 0 8]
+							[0 0 -3]
+						)
+
+					(and (== row this-rows-last-index) (> column 0)) [0 0 10]
+					:else [0 0 0]
+				)
 			)
 
-		(and (>= row rows-middle-index) (== column columns-middle-index))
-			(if (== row rows-last-index)
-				[0 0 8]
-				[0 0 -3]
-			)
+		:thumb-cluster
 
-		(and (== row rows-last-index) (> column 0)) [0 0 10]
-		:else [0 0 0]
+		:else
 	)
 )
 
 ;; Lets you specify specific key rotation (post offset).
 ;; The default example has none.
-(defn key-rotation [column row]
-	(cond
-		(== column 0) ;; Pinky.
-			(case (- rows-middle-index row)
-				-1 [(* 0.03 pi) 0 0]
-				1 [(* 0.2 pi) 0 0]
-				2 [(* 0.25 pi) 0 0]
+(defn key-rotation [board column row]
+	(case board
+		:main
+			(cond
+				(== column 0) ;; Pinky.
+					(case (- (rows-middle-index board) row)
+						-1 [(* 0.03 pi) 0 0]
+						1 [(* 0.2 pi) 0 0]
+						2 [(* 0.25 pi) 0 0]
+						:else [0 0 0]
+					)
+
+				(== column (columns-last-index board))
+					[0 (* -0.1 pi) 0]
+
 				:else [0 0 0]
 			)
 
-		(== column columns-last-index)
-			[0 (* -0.1 pi) 0]
+		:thumb-cluster
 
-		:else [0 0 0]
+		:else
 	)
 )
 
 ;; Lets you specify specific key column curvature
 ;; The default example has none.
-(defn key-column-curvature [column row]
-	(cond
-		(and (== row rows-count) (== column columns-count)) pi ;; impossible cond.
+(defn key-column-curvature [board column row]
+	(case board
+		:main
+			(let
+				[
+					this-rows-middle-index (rows-middle-index board)
+					this-rows-last-index (rows-last-index board)
+					this-columns-middle-index (columns-middle-index board)
+					this-columns-last-index (columns-last-index board)
+				]
+				(cond
+					(and
+						(== row (rows-count board))
+						(== column (columns-count board))
+					)
+						pi ;; impossible cond.
 
-		(== row rows-middle-index) ;; center row is not titled.
-			0.0
+					(== row this-rows-middle-index) ;; center row is not titled.
+						0.0
 
-		;;(and (== column 0) (> row rows-middle-index))
-			;;(* 1.2 columns-base-curvature) ;; pinky is shorter
+					;;(and (== column 0) (> row rows-middle-index))
+						;;(* 1.2 columns-base-curvature) ;; pinky is shorter
 
-		(== row rows-last-index)
-			(* 0.2 columns-base-curvature)
+					(== row this-rows-last-index)
+						(* 0.2 this-columns-base-curvature)
 
-		(and
-			(> row rows-middle-index)
-			(not (== column columns-last-index))
-		)
-			(* 0.5 columns-base-curvature)
+					(and
+						(> row this-rows-middle-index)
+						(not (== column this-columns-last-index))
+					)
+						(* 0.5 this-columns-base-curvature)
 
-		(and (>= row rows-middle-index) (== column columns-middle-index))
-			(* 0.9 columns-base-curvature) ;; middle finger is longer.
+					(and
+						(>= row this-rows-middle-index)
+						(== column this-columns-middle-index)
+					)
+						(* 0.9 this-columns-base-curvature) ;; middle finger is longer.
 
-		:else columns-base-curvature
+					:else this-columns-base-curvature
+				)
+			)
+
+		:thumb-cluster (columns-base-curvature board)
+
+		:else 0.0
 	)
 )
 
 ;; Lets you specify specific key row curvature
 ;; The default example has none.
-(defn key-row-curvature [column row]
-	(cond
-		(and (== row rows-count) (== column columns-count)) pi ;; impossible cond.
-		:else rows-base-curvature
+(defn key-row-curvature [board column row]
+	(case board
+		:main
+			(cond
+				(and
+					(== row (rows-count board))
+					(== column (columns-count board))
+				)
+					pi ;; impossible cond.
+
+				:else (rows-base-curvature board)
+			)
+
+		:thumb-cluster (rows-base-curvature board)
+
+		:else 0.0
 	)
 )
+
+
+(def shell-thickness 4.5)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Main Keyboard Settings (excludes the thumb cluster) ;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(def keyboard-center-height 20)
+
+(def keyboard-tenting-angle 0)
 
 ;; Padding around the keyboard's outermost switches to avoid any clipping with
 ;; the walls.
@@ -238,42 +391,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Thumb Cluster Settings ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(def thumb-cluster-rows-count 2)
-(def thumb-cluster-columns-count 3)
-(def thumb-cluster-rows-middle-index 0)
-(def thumb-cluster-columns-middle-index 1)
-(def thumb-cluster-columns-base-curvature -0.1)
-(def thumb-cluster-rows-base-curvature -0.05)
-
-;; Margin between two rows (vertical space between keys).
-(defn thumb-cluster-key-inter-row-margin [column row]
-	(cond
-		(and
-			(== column thumb-cluster-columns-middle-index)
-			(== row (dec thumb-cluster-columns-last-index))
-		)
-			6
-
-		:else 2
-	)
-)
-
 ;; Margin between two columns (horizontal space between keys).
 (defn thumb-cluster-key-inter-column-margin [_column _row] 2)
-
-(defn thumb-cluster-key-type [column row]
-	(if
-		(and
-			(== row 0)
-			(or
-				(== column 0)
-				(== column thumb-cluster-columns-last-index)
-			)
-		)
-		:s1u ;;:s1-5u-vertical
-		:s1u
-	)
-)
 
 (defn thumb-cluster-key-status [column row]
 	(cond
@@ -362,11 +481,11 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;; COMPUTED PARAMETERS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-(def rows-last-index (dec rows-count))
-(def columns-last-index (dec columns-count))
+(defn rows-last-index [board] (dec (rows-count board)))
+(defn columns-last-index [board] (dec (columns-count board)))
 
-(def rows-index-list (range 0 rows-count))
-(def columns-index-list (range 0 columns-count))
+(defn rows-index-list [board] (range 0 (rows-count board)))
+(defn columns-index-list [board] (range 0 (columns-count board)))
 
 ;;;;;;;;;;;;;;;;;
 ;; Switch Hole ;;
@@ -596,16 +715,16 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;
 (def cap-top-height (+ key-sockets-thickness sa-profile-key-height))
 
-(defn key-outer-height [column row]
-	(case (key-type column row)
+(defn key-outer-height [board column row]
+	(case (key-type board column row)
 		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-height
 		:s1-5u-vertical key-sockets-1-5u-vertical-outer-height
 		:s1u key-sockets-1u-outer-height
 	)
 )
 
-(defn key-outer-width [column row]
-	(case (key-type column row)
+(defn key-outer-width [board column row]
+	(case (key-type board column row)
 		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-width
 		:s1-5u-vertical key-sockets-1-5u-vertical-outer-width
 		:s1u key-sockets-1u-outer-width
@@ -614,6 +733,7 @@
 
 (defn key-apply-geometry
 	[
+		board
 		translate-fn
 		rotate-x-fn
 		rotate-y-fn
@@ -624,32 +744,35 @@
 	]
 	(let*
 		[
-			column-range-sign (if (< columns-middle-index column) 1 -1)
+			this-columns-middle-index (columns-middle-index board)
+			this-rows-middle-index (rows-middle-index board)
+
+			column-range-sign (if (< this-columns-middle-index column) 1 -1)
 			column-parent-relative-indices
 				(reverse
-					(if (< columns-middle-index column)
-						(range 0 (- column columns-middle-index))
-						(range 0 (- columns-middle-index column))
+					(if (< this-columns-middle-index column)
+						(range 0 (- column this-columns-middle-index))
+						(range 0 (- this-columns-middle-index column))
 					)
 				)
 
-			row-range-sign (if (< rows-middle-index row) 1 -1)
+			row-range-sign (if (< this-rows-middle-index row) 1 -1)
 			row-parent-relative-indices
 				(reverse
-					(if (< rows-middle-index row)
-						(range 0 (- row rows-middle-index))
-						(range 0 (- rows-middle-index row))
+					(if (< this-rows-middle-index row)
+						(range 0 (- row this-rows-middle-index))
+						(range 0 (- this-rows-middle-index row))
 					)
 				)
 
-			rotations (key-rotation column row)
+			rotations (key-rotation board column row)
 			rotation-x (nth rotations 0)
 			rotation-y (nth rotations 1)
 			rotation-z (nth rotations 2)
 
 			adjusted-shape
 				(translate-fn
-					(key-offset column row)
+					(key-offset board column row)
 					(rotate-x-fn
 						rotation-x
 						(rotate-y-fn
@@ -663,7 +786,7 @@
 				)
 
 			placed-in-column
-				(if (== rows-middle-index row)
+				(if (== this-rows-middle-index row)
 					adjusted-shape
 					(translate-fn
 						[
@@ -671,8 +794,9 @@
 							(/
 								(*
 									(key-outer-height
+										board
 										column
-										rows-middle-index
+										this-rows-middle-index
 									)
 									(- row-range-sign)
 								)
@@ -686,13 +810,14 @@
 									[
 										row-parent-absolute-index
 											(+
-												rows-middle-index
+												this-rows-middle-index
 												(* row-range-sign row-parent-relative-index)
 											)
 									]
 									(rotate-x-fn
 										(*
 											(key-column-curvature
+												board
 												column
 												row-parent-absolute-index
 											)
@@ -705,10 +830,12 @@
 													row-range-sign
 													(+
 														(key-inter-row-margin
+															board
 															column
 															row-parent-absolute-index
 														)
 														(key-outer-height
+															board
 															column
 															row-parent-absolute-index
 														)
@@ -723,7 +850,7 @@
 							)
 							(rotate-x-fn
 								(*
-									(key-column-curvature column row)
+									(key-column-curvature board column row)
 									row-range-sign
 								)
 								(translate-fn
@@ -732,8 +859,8 @@
 										(*
 											(/
 												(+
-													(key-outer-height column row)
-													(key-inter-row-margin column row)
+													(key-outer-height board column row)
+													(key-inter-row-margin board column row)
 												)
 												2
 											)
@@ -750,7 +877,7 @@
 				)
 
 			placed-in-column-and-row
-				(if (== columns-middle-index column)
+				(if (== this-columns-middle-index column)
 					placed-in-column
 					(translate-fn
 						[
@@ -758,6 +885,7 @@
 								(*
 									(- column-range-sign)
 									(key-outer-width
+										board
 										columns-middle-index
 										row
 									)
@@ -773,7 +901,7 @@
 									[
 										column-parent-absolute-index
 											(+
-												columns-middle-index
+												this-columns-middle-index
 												(*
 													column-parent-relative-index
 													column-range-sign
@@ -783,6 +911,7 @@
 									(rotate-y-fn
 										(*
 											(key-row-curvature
+												board
 												column-parent-absolute-index
 												row
 											)
@@ -795,12 +924,14 @@
 													(+
 														(/
 															(key-inter-column-margin
+																board
 																column-parent-absolute-index
 																row
 															)
 															2
 														)
 														(key-outer-width
+															board
 															column-parent-absolute-index
 															row
 														)
@@ -816,7 +947,7 @@
 							)
 							(rotate-y-fn
 								(*
-									(key-row-curvature column row)
+									(key-row-curvature board column row)
 									column-range-sign
 								)
 								(translate-fn
@@ -825,10 +956,12 @@
 											(/
 												(+
 													(key-outer-width
+														board
 														column
 														row
 													)
 													(key-inter-column-margin
+														board
 														column
 														row
 													)
@@ -861,8 +994,9 @@
 )
 
 ;; Places a shape at the location of the given key.
-(defn shape-place-at-key [column row shape]
+(defn shape-place-at-key [board column row shape]
 	(key-apply-geometry
+		board
 		translate
 		(fn [angle obj] (rotate angle [1 0 0] obj))
 		(fn [angle obj] (rotate angle [0 1 0] obj))
@@ -874,8 +1008,9 @@
 )
 
 ;; Computes the absolute position of a position relative to a key
-(defn key-get-position [column row position]
+(defn key-get-position [board column row position]
 	(key-apply-geometry
+		board
 		(partial map +)
 		rotate-around-x
 		rotate-around-y
@@ -886,56 +1021,56 @@
 	)
 )
 
-(def key-sockets-all-shapes
+(defn key-sockets-all-shapes [board]
 	(apply union
 		(for
 			[
-				column columns-index-list
-				row rows-index-list
-				:when (= (key-status column row) :socket)
+				column (columns-index-list board)
+				row (rows-index-list board)
+				:when (= (key-status board column row) :socket)
 			]
 			(->>
-				(case (key-type column row)
+				(case (key-type board column row)
 					:s1-5u-horizontal key-sockets-1-5u-horizontal-shape
 					:s1-5u-vertical key-sockets-1-5u-vertical-shape
 					:s1u key-sockets-1u-shape
 				)
 
-				(shape-place-at-key column row)
+				(shape-place-at-key board column row)
 			)
 		)
 		(for
 			[
-				column columns-index-list
-				row rows-index-list
-				:when (= (key-status column row) :filled)
+				column (columns-index-list board)
+				row (rows-index-list board)
+				:when (= (key-status board column row) :filled)
 			]
 			(->>
 				key-socket-1u-filled-shape
-				(shape-place-at-key column row)
+				(shape-place-at-key board column row)
 			)
 		)
 	)
 )
 
-(def key-caps-all-shapes
+(defn key-caps-all-shapes [board]
 	(apply union
 		(conj
 			(for
 				[
-					column columns-index-list
-					row rows-index-list
-					:when (= (key-status column row) :socket)
+					column (columns-index-list board)
+					row (rows-index-list board)
+					:when (= (key-status board column row) :socket)
 				]
 				(->>
 					(sa-cap
-						(case (key-type column row)
+						(case (key-type board column row)
 							:s1-5u-horizontal 1.5
 							:s1-5u-vertical 1.5
 							:s1u 1
 						)
 					)
-					(shape-place-at-key column row)
+					(shape-place-at-key board column row)
 				)
 			)
 		)
@@ -1393,6 +1528,7 @@
 (defn shape-place-at-key-sockets-relative
 	(
 		[
+			board
 			column
 			row
 			location
@@ -1400,7 +1536,7 @@
 			distance
 		]
 		(shape-place-at-sized-key-sockets-relative
-			(key-type column row)
+			(key-type board column row)
 			location
 			distance
 			shape
@@ -1408,13 +1544,14 @@
 	)
 	(
 		[
+			board
 			column
 			row
 			location
 			shape
 		]
 		(shape-place-at-sized-key-sockets-relative
-			(key-type column row)
+			(key-type board column row)
 			location
 			0
 			shape
@@ -1425,6 +1562,7 @@
 (defn shape-place-at-key-sockets-absolute
 	(
 		[
+			board
 			column
 			row
 			location
@@ -1432,10 +1570,11 @@
 			shape
 		]
 		(shape-place-at-key
+			board
 			column
 			row
 			(shape-place-at-sized-key-sockets-relative
-				(key-type column row)
+				(key-type board column row)
 				location
 				distance
 				shape
@@ -1444,16 +1583,18 @@
 	)
 	(
 		[
+			board
 			column
 			row
 			location
 			shape
 		]
 		(shape-place-at-key
+			board
 			column
 			row
 			(shape-place-at-sized-key-sockets-relative
-				(key-type column row)
+				(key-type board column row)
 				location
 				0
 				shape
@@ -1465,16 +1606,18 @@
 (defn key-socket-place-absolute-dot
 	(
 		[
+			board
 			column
 			row
 			location
 			distance
 		]
 		(shape-place-at-key
+			board
 			column
 			row
 			(shape-place-at-sized-key-sockets-relative
-				(key-type column row)
+				(key-type board column row)
 				location
 				distance
 				key-socket-centered-location-dot
@@ -1483,15 +1626,17 @@
 	)
 	(
 		[
+			board
 			column
 			row
 			location
 		]
 		(shape-place-at-key
+			board
 			column
 			row
 			(shape-place-at-sized-key-sockets-relative
-				(key-type column row)
+				(key-type board column row)
 				location
 				0
 				key-socket-centered-location-dot
@@ -1500,10 +1645,10 @@
 	)
 )
 
-(defn key-is-not-void? [column row]
+(defn key-is-not-void? [board column row]
 	(let
 		[
-			this-key-status (key-status column row)
+			this-key-status (key-status board column row)
 		]
 		(case this-key-status
 			:void false
@@ -1513,34 +1658,38 @@
 	)
 )
 
-(def key-sockets-interconnecting-mesh-shape
+(defn key-sockets-interconnecting-mesh-shape [board]
 	(apply
 		union
 		(concat
 			;; Interconnections within a row.
 			(for
 				[
-					column columns-index-list
-					row rows-index-list
-					:when (key-is-not-void? (dec column) row)
+					column (columns-index-list board)
+					row (rows-index-list board)
+					:when (key-is-not-void? board (dec column) row)
 				]
 				(hull-triangle-mesh
 					(key-socket-place-absolute-dot
+						board
 						(dec column)
 						row
 						:top-right-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						row
 						:top-left-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						(dec column)
 						row
 						:bottom-right-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						row
 						:bottom-left-corner
@@ -1550,31 +1699,35 @@
 			;; Interconnections within a column.
 			(for
 				[
-					column columns-index-list
-					row rows-index-list
+					column (columns-index-list board)
+					row (rows-index-list board)
 					:when
 						(and
-							(key-is-not-void? column (dec row))
-							(key-is-not-void? column row)
+							(key-is-not-void? board column (dec row))
+							(key-is-not-void? board column row)
 						)
 				]
 				(hull-triangle-mesh
 					(key-socket-place-absolute-dot
+						board
 						column
 						(dec row)
 						:top-left-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						(dec row)
 						:top-right-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						row
 						:bottom-left-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						row
 						:bottom-right-corner
@@ -1585,33 +1738,37 @@
 			;; vertical connections).
 			(for
 				[
-					column columns-index-list
-					row rows-index-list
+					column (columns-index-list board)
+					row (rows-index-list board)
 					:when
 						(and
-							(key-is-not-void? (dec column) (dec row))
-							(key-is-not-void? (dec column) row)
+							(key-is-not-void? board (dec column) (dec row))
+							(key-is-not-void? board (dec column) row)
 							;;(key-is-not-void? column (dec row))
 							;;(key-is-not-void? column row)
 						)
 				]
 				(hull-triangle-mesh
 					(key-socket-place-absolute-dot
+						board
 						(dec column)
 						(dec row)
 						:top-right-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						(dec row)
 						:top-left-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						(dec column)
 						row
 						:bottom-right-corner
 					)
 					(key-socket-place-absolute-dot
+						board
 						column
 						row
 						:bottom-left-corner
@@ -1625,290 +1782,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; THUMB CLUSTER ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-(def thumb-cluster-rows-last-index (dec thumb-cluster-rows-count))
-(def thumb-cluster-columns-last-index (dec thumb-cluster-columns-count))
-
-(def thumb-cluster-rows-index-list (range 0 thumb-cluster-rows-count))
-(def thumb-cluster-columns-index-list (range 0 thumb-cluster-columns-count))
-
-(defn thumb-cluster-key-outer-height [column row]
-	(case (thumb-cluster-key-type column row)
-		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-height
-		:s1-5u-vertical key-sockets-1-5u-vertical-outer-height
-		:s1u key-sockets-1u-outer-height
-	)
-)
-
-(defn thumb-cluster-key-outer-width [column row]
-	(case (thumb-cluster-key-type column row)
-		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-width
-		:s1-5u-vertical key-sockets-1-5u-vertical-outer-width
-		:s1u key-sockets-1u-outer-width
-	)
-)
-
-(defn thumb-cluster-key-apply-base-geometry
-	[
-		translate-fn
-		rotate-x-fn
-		rotate-y-fn
-		rotate-z-fn
-		column
-		row
-		shape
-	]
-	(let*
-		[
-			column-range-sign
-				(if (< thumb-cluster-columns-middle-index column) 1 -1)
-
-			column-parent-relative-indices
-				(reverse
-					(if (< thumb-cluster-columns-middle-index column)
-						(range 0 (- column thumb-cluster-columns-middle-index))
-						(range 0 (- thumb-cluster-columns-middle-index column))
-					)
-				)
-
-			row-range-sign (if (< thumb-cluster-rows-middle-index row) 1 -1)
-			row-parent-relative-indices
-				(reverse
-					(if (< thumb-cluster-rows-middle-index row)
-						(range 0 (- row thumb-cluster-rows-middle-index))
-						(range 0 (- thumb-cluster-rows-middle-index row))
-					)
-				)
-
-			rotations (thumb-cluster-key-rotation column row)
-			rotation-x (nth rotations 0)
-			rotation-y (nth rotations 1)
-			rotation-z (nth rotations 2)
-
-			adjusted-shape
-				(translate-fn
-					(thumb-cluster-key-offset column row)
-					(rotate-x-fn
-						rotation-x
-						(rotate-y-fn
-							rotation-y
-							(rotate-z-fn
-								rotation-z
-								shape
-							)
-						)
-					)
-				)
-
-			placed-in-column
-				(if (== thumb-cluster-rows-middle-index row)
-					adjusted-shape
-					(translate-fn
-						[
-							0
-							(/
-								(*
-									(thumb-cluster-key-outer-height
-										column
-										thumb-cluster-rows-middle-index
-									)
-									(- row-range-sign)
-								)
-								2
-							)
-							0
-						]
-						(reduce
-							(fn [child-shape row-parent-relative-index]
-								(let
-									[
-										row-parent-absolute-index
-											(+
-												thumb-cluster-rows-middle-index
-												(* row-range-sign row-parent-relative-index)
-											)
-									]
-									(rotate-x-fn
-										(*
-											(thumb-cluster-key-column-curvature
-												column
-												row-parent-absolute-index
-											)
-											row-range-sign
-										)
-										(translate-fn
-											[
-												0
-												(*
-													row-range-sign
-													(+
-														(thumb-cluster-key-inter-row-margin
-															column
-															row-parent-absolute-index
-														)
-														(thumb-cluster-key-outer-height
-															column
-															row-parent-absolute-index
-														)
-													)
-												)
-												0
-											]
-											child-shape
-										)
-									)
-								)
-							)
-							(rotate-x-fn
-								(*
-									(thumb-cluster-key-column-curvature column row)
-									row-range-sign
-								)
-								(translate-fn
-									[
-										0
-										(*
-											(/
-												(+
-													(thumb-cluster-key-outer-height
-														column
-														row
-													)
-													(thumb-cluster-key-inter-row-margin
-														column
-														row
-													)
-												)
-												2
-											)
-											row-range-sign
-										)
-										0
-									]
-									adjusted-shape
-								)
-							)
-							row-parent-relative-indices
-						)
-					)
-				)
-
-			placed-in-column-and-row
-				(if (== thumb-cluster-columns-middle-index column)
-					placed-in-column
-					(translate-fn
-						[
-							(/
-								(*
-									(- column-range-sign)
-									(thumb-cluster-key-outer-width
-										thumb-cluster-columns-middle-index
-										row
-									)
-								)
-								2
-							)
-							0
-							0
-						]
-						(reduce
-							(fn [child-step column-parent-relative-index]
-								(let
-									[
-										column-parent-absolute-index
-											(+
-												thumb-cluster-columns-middle-index
-												(*
-													column-parent-relative-index
-													column-range-sign
-												)
-											)
-									]
-									(rotate-y-fn
-										(*
-											(thumb-cluster-key-row-curvature
-												column-parent-absolute-index
-												row
-											)
-											column-range-sign
-										)
-										(translate-fn
-											[
-												(*
-													column-range-sign
-													(+
-														(/
-															(thumb-cluster-key-inter-column-margin
-																column-parent-absolute-index
-																row
-															)
-															2
-														)
-														(thumb-cluster-key-outer-width
-															column-parent-absolute-index
-															row
-														)
-													)
-												)
-												0
-												0
-											]
-											child-step
-										)
-									)
-								)
-							)
-							(rotate-y-fn
-								(*
-									(thumb-cluster-key-row-curvature column row)
-									column-range-sign
-								)
-								(translate-fn
-									[
-										(*
-											(/
-												(+
-													(thumb-cluster-key-outer-width
-														column
-														row
-													)
-													(thumb-cluster-key-inter-column-margin
-														column
-														row
-													)
-												)
-												2
-											)
-											column-range-sign
-										)
-										0
-										0
-									]
-									placed-in-column
-								)
-							)
-							column-parent-relative-indices
-						)
-					)
-				)
-		]
-		placed-in-column-and-row
-	)
-)
-
-;; Computes the absolute position of a position relative to a key
-(defn thumb-cluster-key-get-base-position [column row position]
-	(thumb-cluster-key-apply-base-geometry
-		(partial map +)
-		rotate-around-x
-		rotate-around-y
-		rotate-around-z
-		column
-		row
-		position
-	)
-)
-
 (defn thumb-cluster-key-apply-geometry
 	[
 		translate-fn
@@ -1974,308 +1847,6 @@
 		)
 	)
 )
-
-(defn shape-place-at-thumb-cluster-key [column row shape]
-	(thumb-cluster-key-apply-geometry
-		translate
-		(fn [angle obj] (rotate angle [1 0 0] obj))
-		(fn [angle obj] (rotate angle [0 1 0] obj))
-		(fn [angle obj] (rotate angle [0 0 1] obj))
-		column
-		row
-		shape
-	)
-)
-
-;; Computes the absolute position of a position relative to a key
-(defn thumb-cluster-key-get-position [column row position]
-	(thumb-cluster-key-apply-geometry
-		(partial map +)
-		rotate-around-x
-		rotate-around-y
-		rotate-around-z
-		column
-		row
-		position
-	)
-)
-
-(def thumb-cluster-key-sockets-all-shapes
-	(apply union
-		(for
-			[
-				column thumb-cluster-columns-index-list
-				row thumb-cluster-rows-index-list
-				:when (= (thumb-cluster-key-status column row) :socket)
-			]
-			(->>
-				(case (thumb-cluster-key-type column row)
-					:s1-5u-horizontal key-sockets-1-5u-horizontal-shape
-					:s1-5u-vertical key-sockets-1-5u-vertical-shape
-					:s1u key-sockets-1u-shape
-				)
-				(shape-place-at-thumb-cluster-key column row)
-			)
-		)
-	)
-)
-
-(def thumb-cluster-key-caps-all-shapes
-	(apply union
-		(conj
-			(for
-				[
-					column thumb-cluster-columns-index-list
-					row thumb-cluster-rows-index-list
-					:when (= (thumb-cluster-key-status column row) :socket)
-				]
-				(->>
-					(sa-cap
-						(case (thumb-cluster-key-type column row)
-							:s1-5u-horizontal 1.5
-							:s1-5u-vertical 1.5
-							:s1u 1
-						)
-					)
-					(shape-place-at-thumb-cluster-key column row)
-				)
-			)
-		)
-	)
-)
-
-(defn shape-place-at-thumb-cluster-key-sockets-relative
-	(
-		[
-			column
-			row
-			location
-			distance
-			shape
-		]
-		(shape-place-at-sized-key-sockets-relative
-			(thumb-cluster-key-type column row)
-			location
-			distance
-			shape
-		)
-	)
-	(
-		[
-			column
-			row
-			location
-			shape
-		]
-		(shape-place-at-sized-key-sockets-relative
-			(thumb-cluster-key-type column row)
-			location
-			0
-			shape
-		)
-	)
-)
-
-(defn shape-place-at-thumb-cluster-key-sockets-absolute
-	(
-		[
-			column
-			row
-			location
-			shape
-			distance
-		]
-		(shape-place-at-thumb-cluster-key
-			column
-			row
-			(shape-place-at-sized-key-sockets-relative
-				(key-type column row)
-				location
-				distance
-				shape
-			)
-		)
-	)
-	(
-		[
-			column
-			row
-			location
-			shape
-		]
-		(shape-place-at-thumb-cluster-key
-			column
-			row
-			(shape-place-at-sized-key-sockets-relative
-				(thumb-cluster-key-type column row)
-				location
-				0
-				shape
-			)
-		)
-	)
-)
-
-(defn thumb-cluster-key-socket-place-absolute-dot
-	(
-		[
-			column
-			row
-			location
-			distance
-		]
-		(shape-place-at-thumb-cluster-key
-			column
-			row
-			(shape-place-at-sized-key-sockets-relative
-				(thumb-cluster-key-type column row)
-				location
-				distance
-				key-socket-centered-location-dot
-			)
-		)
-	)
-	(
-		[
-			column
-			row
-			location
-		]
-		(shape-place-at-thumb-cluster-key
-			column
-			row
-			(shape-place-at-sized-key-sockets-relative
-				(thumb-cluster-key-type column row)
-				location
-				0
-				key-socket-centered-location-dot
-			)
-		)
-	)
-)
-
-(def thumb-cluster-key-sockets-interconnecting-mesh-shape
-	(apply
-		union
-		(concat
-			;; Interconnections within a row.
-			(for
-				[
-					column thumb-cluster-columns-index-list
-					row thumb-cluster-rows-index-list
-					:when
-						(not
-							(or
-								(= (thumb-cluster-key-status (dec column) row) :void)
-								(= (thumb-cluster-key-status column row) :void)
-							)
-						)
-				]
-				(hull-triangle-mesh
-					(thumb-cluster-key-socket-place-absolute-dot
-						(dec column)
-						row
-						:top-right-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						row
-						:top-left-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						(dec column)
-						row
-						:bottom-right-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						row
-						:bottom-left-corner
-					)
-				)
-			)
-			;; Interconnections within a column.
-			(for
-				[
-					column thumb-cluster-columns-index-list
-					row thumb-cluster-rows-index-list
-					:when
-						(not
-							(or
-								(= (thumb-cluster-key-status column (dec row)) :void)
-								(= (thumb-cluster-key-status column row) :void)
-							)
-						)
-				]
-				(hull-triangle-mesh
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						(dec row)
-						:top-left-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						(dec row)
-						:top-right-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						row
-						:bottom-left-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						row
-						:bottom-right-corner
-					)
-				)
-			)
-			;; Diagonal interconnections (little bit not covered by horizontal and
-			;; vertical connections).
-			(for
-				[
-					column thumb-cluster-columns-index-list
-					row thumb-cluster-rows-index-list
-					:when
-						(not
-							(or
-								(=
-									(thumb-cluster-key-status (dec column) (dec row))
-									:void
-								)
-								(= (thumb-cluster-key-status (dec column) row) :void)
-								(= (thumb-cluster-key-status column (dec row)) :void)
-								(= (thumb-cluster-key-status column row) :void)
-							)
-						)
-				]
-				(hull-triangle-mesh
-					(thumb-cluster-key-socket-place-absolute-dot
-						(dec column)
-						(dec row)
-						:top-right-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						(dec row)
-						:top-left-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						(dec column)
-						row
-						:bottom-right-corner
-					)
-					(thumb-cluster-key-socket-place-absolute-dot
-						column
-						row
-						:bottom-left-corner
-					)
-				)
-			)
-		)
-	)
-)
-
 
 (def larger-plate
 	(let
@@ -2344,7 +1915,7 @@
 ;; The wall may have a bezel. This finds a position for that bezel for a given
 ;; key. I am not seeing that being used much, though. It was previously named
 ;; left-... so it may not be meant to be used everywhere.
-(defn key-get-bezel-position [column row direction]
+(defn key-get-bezel-position [board column row direction]
 	(let
 		[
 			;; 0.5 because of centering. It reaches edges.
@@ -2354,12 +1925,13 @@
 		(map
 			+
 			(key-get-position
+				board
 				column
 				row
 				[
 					(*
 						key-x-factor
-						(case (key-type column row)
+						(case (key-type board column row)
 							:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-width
 							:s1-5u-vertical key-sockets-1-5u-vertical-outer-width
 							:s1u key-sockets-1u-outer-width
@@ -2367,7 +1939,7 @@
 					)
 					(*
 						key-y-factor
-						(case (key-type column row)
+						(case (key-type board column row)
 							:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-height
 							:s1-5u-vertical key-sockets-1-5u-vertical-outer-height
 							:s1u key-sockets-1u-outer-height
@@ -2385,8 +1957,8 @@
 	)
 )
 
-(defn shape-place-at-key-bezel [column row direction shape]
-	(translate (key-get-bezel-position column row direction) shape)
+(defn shape-place-at-key-bezel [board column row direction shape]
+	(translate (key-get-bezel-position board column row direction) shape)
 )
 
 ;; This is the little lip all around the case, in three pieces.
@@ -3018,6 +2590,8 @@
 (defn offset-wall-and-case-upper-lip-shapes-between-keys
 	(
 		[
+			board
+
 			xy-offset
 			z-offset
 
@@ -3038,13 +2612,13 @@
 			z-offset
 
 			(fn [shape]
-				(translate offset (shape-place-at-key column-1 row-1 shape))
+				(translate offset (shape-place-at-key board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
 
 			(fn [shape]
-				(translate offset (shape-place-at-key column-2 row-2 shape))
+				(translate offset (shape-place-at-key board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -3052,6 +2626,8 @@
 	)
 	(
 		[
+			board
+
 			xy-offset
 			z-offset
 
@@ -3072,13 +2648,13 @@
 			z-offset
 
 			(fn [shape]
-				(translate offset-1 (shape-place-at-key column-1 row-1 shape))
+				(translate offset-1 (shape-place-at-key board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
 
 			(fn [shape]
-				(translate offset-2 (shape-place-at-key column-2 row-2 shape))
+				(translate offset-2 (shape-place-at-key board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -3086,6 +2662,8 @@
 	)
 	(
 		[
+			board
+
 			xy-offset-1
 			z-offset-1
 			column-1
@@ -3106,7 +2684,7 @@
 			xy-offset-1
 			z-offset-1
 			(fn [shape]
-				(translate offset-1 (shape-place-at-key column-1 row-1 shape))
+				(translate offset-1 (shape-place-at-key board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
@@ -3114,7 +2692,7 @@
 			xy-offset-2
 			z-offset-2
 			(fn [shape]
-				(translate offset-2 (shape-place-at-key column-2 row-2 shape))
+				(translate offset-2 (shape-place-at-key board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -3126,15 +2704,17 @@
 	(let
 		[
 			[_tcx _tcy tcz]
-				(thumb-cluster-key-get-position
-					thumb-cluster-columns-middle-index
-					thumb-cluster-rows-middle-index
+				(key-get-position
+					:thumb-cluster
+					(columns-middle-index :thumb-cluster)
+					(rows-middle-index :thumb-cluster)
 					[0 0 0]
 				)
 
 			[_bx _by bz]
 				(key-get-position
-					(dec columns-last-index)
+					:main
+					(dec (columns-last-index :main))
 					0
 					[0 0 0]
 				)
@@ -3143,9 +2723,10 @@
 			tcz
 			bz
 			(/
-				(thumb-cluster-key-outer-height
-					thumb-cluster-columns-middle-index
-					thumb-cluster-rows-middle-index
+				(key-outer-height
+					:thumb-cluster
+					(columns-middle-index :thumb-cluster)
+					(rows-middle-index :thumb-cluster)
 				)
 				1.9
 			)
@@ -3157,15 +2738,17 @@
 	(let
 		[
 			[_tcx tcy _tcz]
-				(thumb-cluster-key-get-position
-					thumb-cluster-columns-middle-index
-					thumb-cluster-rows-middle-index
+				(key-get-position
+					:thumb-cluster
+					(columns-middle-index :thumb-cluster)
+					(rows-middle-index :thumb-cluster)
 					[0 0 0]
 				)
 
 			[_bx by _bz]
 				(key-get-position
-					(dec columns-last-index)
+					:main
+					(dec (columns-last-index :main))
 					0
 					[0 0 0]
 				)
@@ -3189,6 +2772,7 @@
 						0
 						:south
 						(shape-place-at-key-sockets-relative
+							:main
 							x
 							0
 							:bottom-left-corner
@@ -3199,6 +2783,7 @@
 						0
 						:south
 						(shape-place-at-key-sockets-relative
+							:main
 							x
 							0
 							:bottom-right-corner
@@ -3215,6 +2800,7 @@
 					(hull-triangle-mesh
 						;; FIXME: it's a mess, but here should be the palm rest
 						(shape-place-at-key-sockets-absolute
+							:main
 							x
 							0
 							:bottom-left-corner
@@ -3227,6 +2813,7 @@
 								thumb-cluster-south-east-keyboard-depth-offset
 							]
 							(shape-place-at-key-sockets-absolute
+								:main
 								x
 								0
 								:bottom-left-corner
@@ -3234,6 +2821,7 @@
 							)
 						)
 						(shape-place-at-key-sockets-absolute
+							:main
 							x
 							0
 							:bottom-right-corner
@@ -3246,6 +2834,7 @@
 								thumb-cluster-south-east-keyboard-depth-offset
 							]
 							(shape-place-at-key-sockets-absolute
+								:main
 								x
 								0
 								:bottom-right-corner
@@ -3254,6 +2843,7 @@
 						)
 						(when (not (= (key-status (+ x 1) 0) :void-no-walls))
 							(shape-place-at-key-sockets-absolute
+								:main
 								(+ x 1)
 								0
 								:bottom-left-corner
@@ -3268,6 +2858,7 @@
 									thumb-cluster-south-east-keyboard-depth-offset
 								]
 								(shape-place-at-key-sockets-absolute
+									:main
 									(+ x 1)
 									0
 									:bottom-left-corner
@@ -3286,6 +2877,7 @@
 						rows-last-index
 						:north
 						(shape-place-at-key-sockets-relative
+							:main
 							x
 							rows-last-index
 							:top-left-corner
@@ -3296,6 +2888,7 @@
 						rows-last-index
 						:north
 						(shape-place-at-key-sockets-relative
+							:main
 							x
 							rows-last-index
 							:top-right-corner

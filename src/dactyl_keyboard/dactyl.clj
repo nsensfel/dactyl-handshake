@@ -19,8 +19,6 @@
 (declare columns-last-index)
 (declare rows-middle-index)
 (declare columns-middle-index)
-(declare thumb-cluster-rows-last-index)
-(declare thumb-cluster-columns-last-index)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;; PARAMETERS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -50,7 +48,7 @@
 	(case board
 		:main 6
 		:thumb-cluster 2
-		:else 0
+		0
 	)
 )
 
@@ -60,7 +58,7 @@
 	(case board
 		:main 5
 		:thumb-cluster 3
-		:else 0
+		0
 	)
 )
 
@@ -69,7 +67,7 @@
 	(case board
 		:main (- (rows-count board) 3)
 		:thumb-cluster 0
-		:else 0
+		0
 	)
 )
 
@@ -78,7 +76,7 @@
 	(case board
 		:main 2
 		:thumb-cluster 1
-		:else 0
+		0
 	)
 )
 
@@ -87,7 +85,7 @@
 	(case board
 		:main (/ pi (- 12 6))
 		:thumb-cluster -0.1
-		:else 0
+		0
 	)
 )
 
@@ -96,7 +94,7 @@
 	(case board
 		:main 0
 		:thumb-cluster -0.05
-		:else 0
+		0
 	)
 )
 
@@ -111,7 +109,7 @@
 			)
 
 		:thumb-cluster :s1u
-		:else 0
+		:s1u
 	)
 )
 
@@ -148,7 +146,7 @@
 				:else 2
 			)
 
-		:else 0.0
+		0.0
 	)
 )
 
@@ -176,7 +174,7 @@
 			)
 
 		:thumb-cluster 2
-		:else 0
+		0
 	)
 )
 
@@ -230,7 +228,7 @@
 				:else :socket
 			)
 
-		:else :void
+		:void
 	)
 )
 
@@ -296,7 +294,7 @@
 				)
 			)
 
-		:else [0 0 0]
+		[0 0 0]
 	)
 )
 
@@ -311,7 +309,7 @@
 						-1 [(* 0.03 pi) 0 0]
 						1 [(* 0.2 pi) 0 0]
 						2 [(* 0.25 pi) 0 0]
-						:else [0 0 0]
+						[0 0 0]
 					)
 
 				(== column (columns-last-index board))
@@ -322,7 +320,7 @@
 
 		:thumb-cluster [0 0 0]
 
-		:else [0 0 0]
+		[0 0 0]
 	)
 )
 
@@ -372,7 +370,7 @@
 
 		:thumb-cluster (columns-base-curvature board)
 
-		:else 0.0
+		0.0
 	)
 )
 
@@ -393,7 +391,7 @@
 
 		:thumb-cluster (rows-base-curvature board)
 
-		:else 0.0
+		0.0
 	)
 )
 
@@ -501,7 +499,7 @@
 )
 
 (defn key-sockets-shape [outer-height outer-width]
-	(let*
+	(let
 		[
 			height-thickness
 				(/ (- outer-height key-sockets-inner-height) 2)
@@ -698,7 +696,7 @@
 	(case (key-type board column row)
 		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-height
 		:s1-5u-vertical key-sockets-1-5u-vertical-outer-height
-		:s1u key-sockets-1u-outer-height
+		key-sockets-1u-outer-height
 	)
 )
 
@@ -706,13 +704,116 @@
 	(case (key-type board column row)
 		:s1-5u-horizontal key-sockets-1-5u-horizontal-outer-width
 		:s1-5u-vertical key-sockets-1-5u-vertical-outer-width
-		:s1u key-sockets-1u-outer-width
+		key-sockets-1u-outer-width
+	)
+)
+
+(declare key-get-position)
+(declare key-get-relative-position)
+
+(defn shape-place-at-board-origin
+	[
+		board
+		translate-fn
+		rotate-x-fn
+		rotate-y-fn
+		rotate-z-fn
+		shape
+	]
+	(case board
+		:main
+			;; Lift to the keyboard's center height.
+			(translate-fn
+				[0 0 keyboard-center-height]
+				;; Apply the keyboard's tenting angle.
+				(rotate-y-fn
+					keyboard-tenting-angle
+					shape
+				)
+			)
+
+		:thumb-cluster
+			(let
+				[
+					[top-x _top-y _top-z]
+						(key-get-relative-position
+							board
+							(columns-last-index :thumb-cluster)
+							0
+							[0 0 0]
+						)
+				]
+				(shape-place-at-board-origin
+					:main
+					translate-fn
+					rotate-x-fn
+					rotate-y-fn
+					rotate-z-fn
+					(translate-fn
+						(key-get-position :main (columns-last-index :main) 1 [0 0 0])
+						(rotate-y-fn
+							keyboard-tenting-angle
+							(rotate-z-fn
+								(* pi -0.18)
+								(rotate-y-fn
+									(/ pi 2)
+									(translate-fn
+										;; Trying to set it at the top of the base keyboard key,
+										;; but that's not quite right. This may be related to
+										;; the computation being centered around a row and column.
+										[
+											(+
+												(/
+													(key-outer-height
+														:main
+														(columns-last-index :main)
+														0
+													)
+													-2
+												)
+												(/
+													(+
+														(key-outer-width
+															:thumb-cluster
+															(columns-last-index :thumb-cluster)
+															0
+														)
+														top-x
+													)
+													-1.2
+												)
+											)
+											(+
+												(/
+													(key-outer-width
+														:main
+														(columns-last-index :main)
+														0
+													)
+													2
+												)
+												-14
+											)
+											;; Guessing...
+											0;;(+ wall-xy-offset key-sockets-thickness)
+										]
+										shape
+									)
+								)
+							)
+						)
+					)
+				)
+			)
+
+		shape
 	)
 )
 
 (defn key-apply-geometry
 	[
 		board
+		apply-board-origin
 		translate-fn
 		rotate-x-fn
 		rotate-y-fn
@@ -721,7 +822,7 @@
 		row
 		shape
 	]
-	(let*
+	(let
 		[
 			this-columns-middle-index (columns-middle-index board)
 			this-rows-middle-index (rows-middle-index board)
@@ -960,14 +1061,16 @@
 					)
 				)
 		]
-		;; Lift to the keyboard's center height.
-		(translate-fn
-			[0 0 keyboard-center-height]
-			;; Apply the keyboard's tenting angle.
-			(rotate-y-fn
-				keyboard-tenting-angle
+		(if apply-board-origin
+			(shape-place-at-board-origin
+				board
+				translate-fn
+				rotate-x-fn
+				rotate-y-fn
+				rotate-z-fn
 				placed-in-column-and-row
 			)
+			placed-in-column-and-row
 		)
 	)
 )
@@ -976,6 +1079,7 @@
 (defn shape-place-at-key [board column row shape]
 	(key-apply-geometry
 		board
+		true
 		translate
 		(fn [angle obj] (rotate angle [1 0 0] obj))
 		(fn [angle obj] (rotate angle [0 1 0] obj))
@@ -990,6 +1094,22 @@
 (defn key-get-position [board column row position]
 	(key-apply-geometry
 		board
+		true
+		(partial map +)
+		rotate-around-x
+		rotate-around-y
+		rotate-around-z
+		column
+		row
+		position
+	)
+)
+
+;; Computes the absolute position of a position relative to a key
+(defn key-get-relative-position [board column row position]
+	(key-apply-geometry
+		board
+		false
 		(partial map +)
 		rotate-around-x
 		rotate-around-y
@@ -1012,7 +1132,7 @@
 				(case (key-type board column row)
 					:s1-5u-horizontal key-sockets-1-5u-horizontal-shape
 					:s1-5u-vertical key-sockets-1-5u-vertical-shape
-					:s1u key-sockets-1u-shape
+					key-sockets-1u-shape
 				)
 
 				(shape-place-at-key board column row)
@@ -1046,7 +1166,7 @@
 						(case (key-type board column row)
 							:s1-5u-horizontal 1.5
 							:s1-5u-vertical 1.5
-							:s1u 1
+							1
 						)
 					)
 					(shape-place-at-key board column row)
@@ -1377,7 +1497,7 @@
 							key-sockets-1-5u-vertical-outer-width
 						]
 
-					:s1u [key-sockets-1u-outer-height key-sockets-1u-outer-width]
+					[key-sockets-1u-outer-height key-sockets-1u-outer-width]
 				)
 		]
 		(case location
@@ -1493,13 +1613,12 @@
 					shape
 				)
 
-			:bottom-almost-right-corner
-				(shape-place-at-sized-key-sockets-bottom-almost-right-corner-relative
-					distance
-					height
-					width
-					shape
-				)
+			(shape-place-at-sized-key-sockets-bottom-almost-right-corner-relative
+				distance
+				height
+				width
+				shape
+			)
 		)
 	)
 )
@@ -1751,75 +1870,6 @@
 						column
 						row
 						:bottom-left-corner
-					)
-				)
-			)
-		)
-	)
-)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; THUMB CLUSTER ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-(defn thumb-cluster-key-apply-geometry
-	[
-		translate-fn
-		rotate-x-fn
-		rotate-y-fn
-		rotate-z-fn
-		column
-		row
-		shape
-	]
-	(let
-		[
-			[top-x _top-y _top-z]
-				(thumb-cluster-key-get-base-position
-					thumb-cluster-columns-last-index
-					0
-					[0 0 0]
-				)
-		]
-		(translate-fn
-			(key-get-position columns-last-index 1 [0 0 0])
-			(rotate-y-fn
-				keyboard-tenting-angle
-				(rotate-z-fn
-					(* pi -0.18)
-					(rotate-y-fn
-						(/ pi 2)
-						(translate-fn
-							;; Trying to set it at the top of the base keyboard key,
-							;; but that's not quite right. This may be related to
-							;; the computation being centered around a row and column.
-							[
-								(+
-									(/ (key-outer-height columns-last-index 0) -2)
-									(/
-										(+
-											(thumb-cluster-key-outer-width
-												thumb-cluster-columns-last-index
-												0
-											)
-											top-x
-										)
-										-1.2
-									)
-								)
-								(+ (/ (key-outer-width columns-last-index 0) 2) -14)
-								;; Guessing...
-								0;;(+ wall-xy-offset key-sockets-thickness)
-							]
-							(thumb-cluster-key-apply-base-geometry
-								translate-fn
-								rotate-x-fn
-								rotate-y-fn
-								rotate-z-fn
-								column
-								row
-								shape
-							)
-						)
 					)
 				)
 			)
@@ -2507,6 +2557,7 @@
 (defn wall-and-case-upper-lip-shapes-between-keys
 	(
 		[
+			board
 			xy-offset
 			z-offset
 
@@ -2524,16 +2575,19 @@
 			xy-offset
 			z-offset
 
-			(partial shape-place-at-key column-1 row-1)
+			(partial shape-place-at-key board column-1 row-1)
 			direction-1
 			shape-1
-			(partial shape-place-at-key column-2 row-2)
+
+			(partial shape-place-at-key board column-2 row-2)
 			direction-2
 			shape-2
 		)
 	)
 	(
 		[
+			board
+
 			xy-offset-1
 			z-offset-1
 
@@ -2553,13 +2607,13 @@
 		(wall-and-case-upper-lip-shapes
 			xy-offset-1
 			z-offset-1
-			(partial shape-place-at-key column-1 row-1)
+			(partial shape-place-at-key board column-1 row-1)
 			direction-1
 			shape-1
 
 			xy-offset-2
 			z-offset-2
-			(partial shape-place-at-key column-2 row-2)
+			(partial shape-place-at-key board column-2 row-2)
 			direction-2
 			shape-2
 		)
@@ -2737,99 +2791,64 @@
 )
 
 (def case-walls
-	(union
-		;; North and South Wall
-		(for
-			[x columns-index-list]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				(when (not (= (key-status x 0) :void-no-walls))
-					(offset-wall-and-case-upper-lip-shapes-between-keys
-						0;;(* wall-xy-offset 2)
-						(* wall-z-offset 2)
-						x
-						0
-						:south
-						(shape-place-at-key-sockets-relative
+	(let
+		[
+			main-rows-count (rows-count :main)
+			main-rows-last-index (rows-last-index :main)
+			main-columns-last-index (columns-last-index :main)
+			main-columns-count (columns-count :main)
+			main-columns-index-list (columns-index-list :main)
+			main-rows-index-list (rows-index-list :main)
+		]
+		(union
+			;; North and South Wall
+			(for
+				[x main-columns-index-list]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					(when (not (= (key-status :main x 0) :void-no-walls))
+						(offset-wall-and-case-upper-lip-shapes-between-keys
 							:main
+							0;;(* wall-xy-offset 2)
+							(* wall-z-offset 2)
 							x
 							0
-							:bottom-left-corner
-							key-socket-centered-location-dot
-						)
-
-						x
-						0
-						:south
-						(shape-place-at-key-sockets-relative
-							:main
-							x
-							0
-							:bottom-right-corner
-							key-socket-centered-location-dot
-						)
-						[
-							0
-							thumb-cluster-south-east-keyboard-height-offset
-							thumb-cluster-south-east-keyboard-depth-offset
-						]
-					)
-				)
-				(when (not (= (key-status x 0) :void-no-walls))
-					(hull-triangle-mesh
-						;; FIXME: it's a mess, but here should be the palm rest
-						(shape-place-at-key-sockets-absolute
-							:main
-							x
-							0
-							:bottom-left-corner
-							key-socket-centered-location-dot
-						)
-						(translate
-							[
-								0
-								thumb-cluster-south-east-keyboard-height-offset
-								thumb-cluster-south-east-keyboard-depth-offset
-							]
-							(shape-place-at-key-sockets-absolute
+							:south
+							(shape-place-at-key-sockets-relative
 								:main
 								x
 								0
 								:bottom-left-corner
 								key-socket-centered-location-dot
 							)
-						)
-						(shape-place-at-key-sockets-absolute
-							:main
+
 							x
 							0
-							:bottom-right-corner
-							key-socket-centered-location-dot
-						)
-						(translate
-							[
-								0
-								thumb-cluster-south-east-keyboard-height-offset
-								thumb-cluster-south-east-keyboard-depth-offset
-							]
-							(shape-place-at-key-sockets-absolute
+							:south
+							(shape-place-at-key-sockets-relative
 								:main
 								x
 								0
 								:bottom-right-corner
 								key-socket-centered-location-dot
 							)
+							[
+								0
+								thumb-cluster-south-east-keyboard-height-offset
+								thumb-cluster-south-east-keyboard-depth-offset
+							]
 						)
-						(when (not (= (key-status (+ x 1) 0) :void-no-walls))
+					)
+					(when (not (= (key-status :main x 0) :void-no-walls))
+						(hull-triangle-mesh
+							;; FIXME: it's a mess, but here should be the palm rest
 							(shape-place-at-key-sockets-absolute
 								:main
-								(+ x 1)
+								x
 								0
 								:bottom-left-corner
 								key-socket-centered-location-dot
 							)
-						)
-						(when (not (= (key-status (+ x 1) 0) :void-no-walls))
 							(translate
 								[
 									0
@@ -2838,818 +2857,981 @@
 								]
 								(shape-place-at-key-sockets-absolute
 									:main
+									x
+									0
+									:bottom-left-corner
+									key-socket-centered-location-dot
+								)
+							)
+							(shape-place-at-key-sockets-absolute
+								:main
+								x
+								0
+								:bottom-right-corner
+								key-socket-centered-location-dot
+							)
+							(translate
+								[
+									0
+									thumb-cluster-south-east-keyboard-height-offset
+									thumb-cluster-south-east-keyboard-depth-offset
+								]
+								(shape-place-at-key-sockets-absolute
+									:main
+									x
+									0
+									:bottom-right-corner
+									key-socket-centered-location-dot
+								)
+							)
+							(when (not (= (key-status :main (+ x 1) 0) :void-no-walls))
+								(shape-place-at-key-sockets-absolute
+									:main
 									(+ x 1)
 									0
 									:bottom-left-corner
 									key-socket-centered-location-dot
 								)
 							)
+							(when (not (= (key-status :main (+ x 1) 0) :void-no-walls))
+								(translate
+									[
+										0
+										thumb-cluster-south-east-keyboard-height-offset
+										thumb-cluster-south-east-keyboard-depth-offset
+									]
+									(shape-place-at-key-sockets-absolute
+										:main
+										(+ x 1)
+										0
+										:bottom-left-corner
+										key-socket-centered-location-dot
+									)
+								)
+							)
+						)
+					)
+					(when
+						(not
+							(=
+								(key-status :main x main-rows-last-index)
+								:void-no-walls
+							)
+						)
+						(wall-and-case-upper-lip-shapes-between-keys
+							:main
+							wall-xy-offset
+							wall-z-offset
+
+							x
+							main-rows-last-index
+							:north
+							(shape-place-at-key-sockets-relative
+								:main
+								x
+								main-rows-last-index
+								:top-left-corner
+								key-socket-centered-location-dot
+							)
+
+							x
+							main-rows-last-index
+							:north
+							(shape-place-at-key-sockets-relative
+								:main
+								x
+								main-rows-last-index
+								:top-right-corner
+								key-socket-centered-location-dot
+							)
 						)
 					)
 				)
-				(when (not (= (key-status x rows-last-index) :void-no-walls))
+			)
+			(for
+				[x (range 1 main-columns-count)]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					(when (not (== x (dec main-columns-count)))
+						(offset-wall-and-case-upper-lip-shapes-between-keys
+							:main
+							0;;(* wall-xy-offset 2)
+							(* wall-z-offset 2)
+
+							x
+							0
+							:south
+							(shape-place-at-key-sockets-relative
+								:main
+								x
+								0
+								:bottom-left-corner
+								key-socket-centered-location-dot
+							)
+
+							(dec x)
+							0
+							:south
+							(shape-place-at-key-sockets-relative
+								:main
+								(dec x)
+								0
+								:bottom-right-corner
+								key-socket-centered-location-dot
+							)
+							[
+								0
+								thumb-cluster-south-east-keyboard-height-offset
+								thumb-cluster-south-east-keyboard-depth-offset
+							]
+						)
+					)
 					(wall-and-case-upper-lip-shapes-between-keys
+						:main
 						wall-xy-offset
 						wall-z-offset
 
 						x
-						rows-last-index
+						main-rows-last-index
 						:north
 						(shape-place-at-key-sockets-relative
 							:main
 							x
-							rows-last-index
+							main-rows-last-index
 							:top-left-corner
 							key-socket-centered-location-dot
 						)
 
-						x
-						rows-last-index
+						(dec x)
+						main-rows-last-index
 						:north
 						(shape-place-at-key-sockets-relative
 							:main
-							x
-							rows-last-index
+							(dec x)
+							main-rows-last-index
 							:top-right-corner
 							key-socket-centered-location-dot
 						)
 					)
 				)
 			)
-		)
-		(for
-			[x (range 1 columns-count)]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				(when (not (== x (dec columns-count)))
-					(offset-wall-and-case-upper-lip-shapes-between-keys
-						0;;(* wall-xy-offset 2)
-						(* wall-z-offset 2)
+			;; West and East Wall
+			(for
+				[y main-rows-index-list]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					(wall-and-case-upper-lip-shapes-between-keys
+						:main
+						wall-xy-offset
+						wall-z-offset
 
-						x
 						0
-						:south
+						y
+						:west
 						(shape-place-at-key-sockets-relative
-							x
+							:main
 							0
+							y
+							:top-left-corner
+							key-socket-centered-location-dot
+						)
+
+						0
+						y
+						:west
+						(shape-place-at-key-sockets-relative
+							:main
+							0
+							y
+							:bottom-left-corner
+							key-socket-centered-location-dot
+						)
+					)
+					(when
+						(not
+							(=
+								(key-status :main main-columns-last-index y)
+								:void-no-walls
+							)
+						)
+						(wall-and-case-upper-lip-shapes-between-keys
+							:main
+							wall-xy-offset
+							wall-z-offset
+
+							main-columns-last-index
+							y
+							:east
+							(shape-place-at-key-sockets-relative
+								:main
+								main-columns-last-index
+								y
+								:top-right-corner
+								key-socket-centered-location-dot
+							)
+
+							main-columns-last-index
+							y
+							:east
+							(shape-place-at-key-sockets-relative
+								:main
+								main-columns-last-index
+								y
+								:bottom-right-corner
+								key-socket-centered-location-dot
+							)
+						)
+					)
+				)
+			)
+			(for
+				[y (range 1 main-rows-count)]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					(wall-and-case-upper-lip-shapes-between-keys
+						:main
+						wall-xy-offset
+						wall-z-offset
+
+						0
+						y
+						:west
+						(shape-place-at-key-sockets-relative
+							:main
+							0
+							y
 							:bottom-left-corner
 							key-socket-centered-location-dot
 						)
 
-						(dec x)
-						0
-						:south
-						(shape-place-at-key-sockets-relative
-							(dec x)
-							0
-							:bottom-right-corner
-							key-socket-centered-location-dot
-						)
-						[
-							0
-							thumb-cluster-south-east-keyboard-height-offset
-							thumb-cluster-south-east-keyboard-depth-offset
-						]
-					)
-				)
-				(wall-and-case-upper-lip-shapes-between-keys
-					wall-xy-offset
-					wall-z-offset
-
-					x
-					rows-last-index
-					:north
-					(shape-place-at-key-sockets-relative
-						x
-						rows-last-index
-						:top-left-corner
-						key-socket-centered-location-dot
-					)
-
-					(dec x)
-					rows-last-index
-					:north
-					(shape-place-at-key-sockets-relative
-						(dec x)
-						rows-last-index
-						:top-right-corner
-						key-socket-centered-location-dot
-					)
-				)
-			)
-		)
-		;; West and East Wall
-		(for
-			[y rows-index-list]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				(wall-and-case-upper-lip-shapes-between-keys
-					wall-xy-offset
-					wall-z-offset
-
-					0
-					y
-					:west
-					(shape-place-at-key-sockets-relative
-						0
-						y
-						:top-left-corner
-						key-socket-centered-location-dot
-					)
-
-					0
-					y
-					:west
-					(shape-place-at-key-sockets-relative
-						0
-						y
-						:bottom-left-corner
-						key-socket-centered-location-dot
-					)
-				)
-				(when (not (= (key-status columns-last-index y) :void-no-walls))
-					(wall-and-case-upper-lip-shapes-between-keys
-						wall-xy-offset
-						wall-z-offset
-
-						columns-last-index
-						y
-						:east
-						(shape-place-at-key-sockets-relative
-							columns-last-index
-							y
-							:top-right-corner
-							key-socket-centered-location-dot
-						)
-
-						columns-last-index
-						y
-						:east
-						(shape-place-at-key-sockets-relative
-							columns-last-index
-							y
-							:bottom-right-corner
-							key-socket-centered-location-dot
-						)
-					)
-				)
-			)
-		)
-		(for
-			[y (range 1 rows-count)]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				(wall-and-case-upper-lip-shapes-between-keys
-					wall-xy-offset
-					wall-z-offset
-
-					0
-					y
-					:west
-					(shape-place-at-key-sockets-relative
-						0
-						y
-						:bottom-left-corner
-						key-socket-centered-location-dot
-					)
-
-					0
-					(dec y)
-					:west
-					(shape-place-at-key-sockets-relative
 						0
 						(dec y)
-						:top-left-corner
-						key-socket-centered-location-dot
-					)
-				)
-				(when (not (= (key-status columns-last-index y) :void-no-walls))
-					(wall-and-case-upper-lip-shapes-between-keys
-						wall-xy-offset
-						wall-z-offset
-
-						columns-last-index
-						y
-						:east
+						:west
 						(shape-place-at-key-sockets-relative
-							columns-last-index
-							y
-							:bottom-right-corner
-							key-socket-centered-location-dot
-						)
-
-						columns-last-index
-						(dec y)
-						:east
-						(shape-place-at-key-sockets-relative
-							columns-last-index
+							:main
+							0
 							(dec y)
-							:top-right-corner
+							:top-left-corner
 							key-socket-centered-location-dot
+						)
+					)
+					(when
+						(not
+							(=
+								(key-status :main main-columns-last-index y)
+								:void-no-walls
+							)
+						)
+						(wall-and-case-upper-lip-shapes-between-keys
+							:main
+							wall-xy-offset
+							wall-z-offset
+
+							main-columns-last-index
+							y
+							:east
+							(shape-place-at-key-sockets-relative
+								:main
+								main-columns-last-index
+								y
+								:bottom-right-corner
+								key-socket-centered-location-dot
+							)
+
+							main-columns-last-index
+							(dec y)
+							:east
+							(shape-place-at-key-sockets-relative
+								:main
+								main-columns-last-index
+								(dec y)
+								:top-right-corner
+								key-socket-centered-location-dot
+							)
 						)
 					)
 				)
 			)
-		)
-		;; Not quite corners. This hacky approximation makes it look like they
-		;; are here, but even though I coded it, I can't follow. The fact that
-		;; they rely on out-of-bounds indices doesn't help. Offsets applied to
-		;; border keys aren't reflected as a result.
-		;; FIXME: need a proper version of this.
-		(wall-and-case-upper-lip-shapes-between-keys
-			wall-xy-offset
-			wall-z-offset
+			;; Not quite corners. This hacky approximation makes it look like they
+			;; are here, but even though I coded it, I can't follow. The fact that
+			;; they rely on out-of-bounds indices doesn't help. Offsets applied to
+			;; border keys aren't reflected as a result.
+			;; FIXME: need a proper version of this.
+			(wall-and-case-upper-lip-shapes-between-keys
+				:main
+				wall-xy-offset
+				wall-z-offset
 
-			columns-last-index
-			rows-last-index
-			:north
-			(shape-place-at-key-sockets-relative
-				columns-last-index
-				rows-last-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
+				main-columns-last-index
+				main-rows-last-index
+				:north
+				(shape-place-at-key-sockets-relative
+					:main
+					columns-last-index
+					rows-last-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
 
-			columns-last-index
-			rows-last-index
-			:east
-			(shape-place-at-key-sockets-relative
-				columns-last-index
-				rows-last-index
-				:top-right-corner
-				key-socket-centered-location-dot
+				main-columns-last-index
+				main-rows-last-index
+				:east
+				(shape-place-at-key-sockets-relative
+					:main
+					main-columns-last-index
+					main-rows-last-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
 			)
-		)
-		(wall-and-case-upper-lip-shapes-between-keys
-			wall-xy-offset
-			wall-z-offset
+			(wall-and-case-upper-lip-shapes-between-keys
+				:main
+				wall-xy-offset
+				wall-z-offset
 
-			0
-			rows-last-index
-			:north
-			(shape-place-at-key-sockets-relative
 				0
-				rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
+				main-rows-last-index
+				:north
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					main-rows-last-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
 
-			0
-			rows-last-index
-			:west
-			(shape-place-at-key-sockets-relative
 				0
-				rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
+				main-rows-last-index
+				:west
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					main-rows-last-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
 			)
-		)
-		(offset-wall-and-case-upper-lip-shapes-between-keys
-			0;;(* wall-xy-offset 2)
-			(* wall-z-offset 2)
+			(offset-wall-and-case-upper-lip-shapes-between-keys
+				:main
+				0;;(* wall-xy-offset 2)
+				(* wall-z-offset 2)
 
-			0
-			0
-			:south
-			(shape-place-at-key-sockets-relative
 				0
 				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
+				:south
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
 
-			0
-			0
-			:west
-			(shape-place-at-key-sockets-relative
 				0
 				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
+				:west
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
+				[
+					0
+					thumb-cluster-south-east-keyboard-height-offset
+					thumb-cluster-south-east-keyboard-depth-offset
+				]
 			)
-			[
-				0
-				thumb-cluster-south-east-keyboard-height-offset
-				thumb-cluster-south-east-keyboard-depth-offset
-			]
-		)
-		(offset-wall-and-case-upper-lip-shapes-between-keys
-			0;;(* wall-xy-offset 2)
-			(* wall-z-offset 2)
+			(offset-wall-and-case-upper-lip-shapes-between-keys
+				:main
+				0;;(* wall-xy-offset 2)
+				(* wall-z-offset 2)
 
-			(dec columns-last-index)
-			0
-			:south
-			(shape-place-at-key-sockets-relative
-				columns-last-index
+				(dec main-columns-last-index)
 				0
-				:bottom-right-corner
-				key-socket-centered-location-dot
-			)
+				:south
+				(shape-place-at-key-sockets-relative
+					:main
+					main-columns-last-index
+					0
+					:bottom-right-corner
+					key-socket-centered-location-dot
+				)
 
-			(dec columns-last-index)
-			0
-			:east
-			(shape-place-at-key-sockets-relative
-				(dec columns-last-index)
+				(dec main-columns-last-index)
 				0
-				:bottom-right-corner
-				key-socket-centered-location-dot
+				:east
+				(shape-place-at-key-sockets-relative
+					:main
+					(dec main-columns-last-index)
+					0
+					:bottom-right-corner
+					key-socket-centered-location-dot
+				)
+				[
+					0
+					thumb-cluster-south-east-keyboard-height-offset
+					thumb-cluster-south-east-keyboard-depth-offset
+				]
 			)
-			[
-				0
-				thumb-cluster-south-east-keyboard-height-offset
-				thumb-cluster-south-east-keyboard-depth-offset
-			]
-		)
-		(offset-wall-and-case-upper-lip-shapes-between-keys
-			wall-xy-offset
-			wall-z-offset
+			(offset-wall-and-case-upper-lip-shapes-between-keys
+				:main
+				wall-xy-offset
+				wall-z-offset
 
-			0
-			0
-			:west
-			(shape-place-at-key-sockets-relative
 				0
 				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
-			[
-				0
-				0
-				0
-			]
+				:west
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
+				[
+					0
+					0
+					0
+				]
 
-			0;;(* wall-xy-offset 2)
-			(* wall-z-offset 2)
-			0
-			0
-			:west
-			(shape-place-at-key-sockets-relative
+				0;;(* wall-xy-offset 2)
+				(* wall-z-offset 2)
 				0
 				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
+				:west
+				(shape-place-at-key-sockets-relative
+					:main
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
+				[
+					0
+					thumb-cluster-south-east-keyboard-height-offset
+					thumb-cluster-south-east-keyboard-depth-offset
+				]
 			)
-			[
-				0
-				thumb-cluster-south-east-keyboard-height-offset
-				thumb-cluster-south-east-keyboard-depth-offset
-			]
 		)
 	)
 )
 
 (def thumb-cluster-case-walls
-	(union
-		(for
-			[x thumb-cluster-columns-index-list]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				(let
-					[
-						lip-multiplier-a (if (== x 0) 1 1)
-						lip-multiplier-b (if (== (dec x) 0) 1 1)
-					]
-					(union
-						;; south lip
-						(if (>= x thumb-cluster-columns-middle-index)
-							(case-upper-and-enclosed-lip-shapes
-								(* lip-multiplier-a wall-xy-offset)
-								(* lip-multiplier-a wall-z-offset)
+	(let
+		[
+			thumb-cluster-columns-middle-index (columns-middle-index :thumb-cluster)
+			thumb-cluster-rows-last-index (rows-last-index :thumb-cluster)
+		]
+		(union
+			(for
+				[x (columns-index-list :thumb-cluster)]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					(let
+						[
+							lip-multiplier-a (if (== x 0) 1 1)
+							lip-multiplier-b (if (== (dec x) 0) 1 1)
+						]
+						(union
+							;; south lip
+							(if (>= x thumb-cluster-columns-middle-index)
+								(case-upper-and-enclosed-lip-shapes
+									(* lip-multiplier-a wall-xy-offset)
+									(* lip-multiplier-a wall-z-offset)
 
-								(partial shape-place-at-thumb-cluster-key x 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									x
-									0
-									:bottom-left-corner
-									key-socket-centered-location-dot
+									(partial shape-place-at-key :thumb-cluster x 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										x
+										0
+										:bottom-left-corner
+										key-socket-centered-location-dot
+									)
+
+									(partial shape-place-at-key :thumb-cluster x 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										x
+										0
+										:bottom-right-corner
+										key-socket-centered-location-dot
+									)
 								)
+								(case-upper-and-enclosed-lip-shapes
+									(* lip-multiplier-a wall-xy-offset)
+									(* lip-multiplier-a wall-z-offset)
 
-								(partial shape-place-at-thumb-cluster-key x 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									x
-									0
-									:bottom-right-corner
-									key-socket-centered-location-dot
+									(partial shape-place-at-key :thumb-cluster x 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										x
+										0
+										:bottom-left-corner
+										key-socket-centered-location-dot
+									)
+
+									(partial shape-place-at-key :thumb-cluster x 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										x
+										0
+										:bottom-right-corner
+										key-socket-centered-location-dot
+									)
 								)
 							)
-							(case-upper-and-enclosed-lip-shapes
-								(* lip-multiplier-a wall-xy-offset)
-								(* lip-multiplier-a wall-z-offset)
+							(when (not (= (key-status :thumb-cluster (dec x) 0) :void))
+								(case-upper-and-enclosed-lip-shapes
+									(* lip-multiplier-b wall-xy-offset)
+									(* lip-multiplier-b wall-z-offset)
 
-								(partial shape-place-at-thumb-cluster-key x 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									x
-									0
-									:bottom-left-corner
-									key-socket-centered-location-dot
-								)
+									(partial shape-place-at-key :thumb-cluster (dec x) 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										(dec x)
+										0
+										:bottom-right-corner
+										key-socket-centered-location-dot
+									)
 
-								(partial shape-place-at-thumb-cluster-key x 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									x
-									0
-									:bottom-right-corner
-									key-socket-centered-location-dot
+									(* lip-multiplier-a wall-xy-offset)
+									(* lip-multiplier-a wall-z-offset)
+									(partial shape-place-at-key :thumb-cluster x 0)
+									:south
+									(shape-place-at-key-sockets-relative
+										:thumb-cluster
+										x
+										0
+										:bottom-left-corner
+										key-socket-centered-location-dot
+									)
 								)
 							)
 						)
-						(when (not (= (thumb-cluster-key-status (dec x) 0) :void))
-							(case-upper-and-enclosed-lip-shapes
-								(* lip-multiplier-b wall-xy-offset)
-								(* lip-multiplier-b wall-z-offset)
-
-								(partial shape-place-at-thumb-cluster-key (dec x) 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									(dec x)
-									0
-									:bottom-right-corner
-									key-socket-centered-location-dot
-								)
-
-								(* lip-multiplier-a wall-xy-offset)
-								(* lip-multiplier-a wall-z-offset)
-								(partial shape-place-at-thumb-cluster-key x 0)
-								:south
-								(shape-place-at-thumb-cluster-key-sockets-relative
-									x
-									0
-									:bottom-left-corner
-									key-socket-centered-location-dot
-								)
-							)
-						)
 					)
-				)
-				;; north lip
-				(case-upper-and-enclosed-lip-shapes
-					wall-xy-offset
-					wall-z-offset
-
-					(partial
-						shape-place-at-thumb-cluster-key
-						x
-						thumb-cluster-rows-last-index
-					)
-					:north
-					(shape-place-at-thumb-cluster-key-sockets-relative
-						x
-						thumb-cluster-rows-last-index
-						:top-left-corner
-						key-socket-centered-location-dot
-					)
-
-					(partial
-						shape-place-at-thumb-cluster-key
-						x
-						thumb-cluster-rows-last-index
-					)
-					:north
-					(shape-place-at-thumb-cluster-key-sockets-relative
-						x
-						thumb-cluster-rows-last-index
-						:top-right-corner
-						key-socket-centered-location-dot
-					)
-				)
-				(when
-					(not
-						(=
-							(thumb-cluster-key-status
-								(dec x)
-								thumb-cluster-rows-last-index
-							)
-							:void
-						)
-					)
+					;; north lip
 					(case-upper-and-enclosed-lip-shapes
 						wall-xy-offset
 						wall-z-offset
 
 						(partial
-							shape-place-at-thumb-cluster-key
-							(dec x)
+							shape-place-at-key
+							:thumb-cluster
+							x
 							thumb-cluster-rows-last-index
 						)
 						:north
-						(shape-place-at-thumb-cluster-key-sockets-relative
-							(dec x)
+						(shape-place-at-key-sockets-relative
+							:thumb-cluster
+							x
+							thumb-cluster-rows-last-index
+							:top-left-corner
+							key-socket-centered-location-dot
+						)
+
+						(partial
+							shape-place-at-key
+							:thumb-cluster
+							x
+							thumb-cluster-rows-last-index
+						)
+						:north
+						(shape-place-at-key-sockets-relative
+							:thumb-cluster
+							x
 							thumb-cluster-rows-last-index
 							:top-right-corner
 							key-socket-centered-location-dot
 						)
-
-						(partial
-							shape-place-at-thumb-cluster-key
-							x
-							thumb-cluster-rows-last-index
+					)
+					(when
+						(not
+							(=
+								(key-status
+									:thumb-cluster
+									(dec x)
+									thumb-cluster-rows-last-index
+								)
+								:void
+							)
 						)
-						:north
-						(shape-place-at-thumb-cluster-key-sockets-relative
-							x
-							thumb-cluster-rows-last-index
-							:top-left-corner
-							key-socket-centered-location-dot
+						(case-upper-and-enclosed-lip-shapes
+							wall-xy-offset
+							wall-z-offset
+
+							(partial
+								shape-place-at-key
+								:thumb-cluster
+								(dec x)
+								thumb-cluster-rows-last-index
+							)
+							:north
+							(shape-place-at-key-sockets-relative
+								:thumb-cluster
+								(dec x)
+								thumb-cluster-rows-last-index
+								:top-right-corner
+								key-socket-centered-location-dot
+							)
+
+							(partial
+								shape-place-at-key
+								:thumb-cluster
+								x
+								thumb-cluster-rows-last-index
+							)
+							:north
+							(shape-place-at-key-sockets-relative
+								:thumb-cluster
+								x
+								thumb-cluster-rows-last-index
+								:top-left-corner
+								key-socket-centered-location-dot
+							)
 						)
 					)
 				)
 			)
-		)
-		(for
-			[y thumb-cluster-rows-index-list]
-			;; TODO: Account for (get-key-status ...)
-			(union
-				;; lip on "left" side
-				(case-upper-and-enclosed-lip-shapes
-					wall-xy-offset
-					wall-z-offset
-
-					(partial shape-place-at-thumb-cluster-key 0 y)
-					:west
-					(shape-place-at-thumb-cluster-key-sockets-relative
-						0
-						y
-						:top-left-corner
-						key-socket-centered-location-dot
-					)
-
-					(partial shape-place-at-thumb-cluster-key 0 y)
-					:west
-					(shape-place-at-thumb-cluster-key-sockets-relative
-						0
-						y
-						:bottom-left-corner
-						key-socket-centered-location-dot
-					)
-				)
-				(when (not (= (thumb-cluster-key-status 0 (dec y)) :void))
+			(for
+				[y (rows-index-list :thumb-cluster)]
+				;; TODO: Account for (get-key-status ...)
+				(union
+					;; lip on "left" side
 					(case-upper-and-enclosed-lip-shapes
 						wall-xy-offset
 						wall-z-offset
 
-						(partial shape-place-at-thumb-cluster-key 0 (dec y))
+						(partial shape-place-at-key :thumb-cluster 0 y)
 						:west
-						(shape-place-at-thumb-cluster-key-sockets-relative
+						(shape-place-at-key-sockets-relative
+							:thumb-cluster
 							0
-							(dec y)
+							y
 							:top-left-corner
 							key-socket-centered-location-dot
 						)
 
-						(partial shape-place-at-thumb-cluster-key 0 y)
+						(partial shape-place-at-key :thumb-cluster 0 y)
 						:west
-						(shape-place-at-thumb-cluster-key-sockets-relative
+						(shape-place-at-key-sockets-relative
+							:thumb-cluster
 							0
 							y
 							:bottom-left-corner
 							key-socket-centered-location-dot
 						)
 					)
+					(when (not (= (key-status :thumb-cluster 0 (dec y)) :void))
+						(case-upper-and-enclosed-lip-shapes
+							wall-xy-offset
+							wall-z-offset
+
+							(partial shape-place-at-key :thumb-cluster 0 (dec y))
+							:west
+							(shape-place-at-key-sockets-relative
+								:thumb-cluster
+								0
+								(dec y)
+								:top-left-corner
+								key-socket-centered-location-dot
+							)
+
+							(partial shape-place-at-key :thumb-cluster 0 y)
+							:west
+							(shape-place-at-key-sockets-relative
+								:thumb-cluster
+								0
+								y
+								:bottom-left-corner
+								key-socket-centered-location-dot
+							)
+						)
+					)
 				)
 			)
-		)
-		(case-upper-and-enclosed-lip-shapes
-			wall-xy-offset
-			wall-z-offset
+			(case-upper-and-enclosed-lip-shapes
+				wall-xy-offset
+				wall-z-offset
 
-			(partial shape-place-at-thumb-cluster-key 0 0)
-			:west
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
+				(partial shape-place-at-key :thumb-cluster 0 0)
+				:west
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
 
-			(partial shape-place-at-thumb-cluster-key 0 0)
-			:south
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				0
-				:bottom-left-corner
-				key-socket-centered-location-dot
+				(partial shape-place-at-key :thumb-cluster 0 0)
+				:south
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					0
+					0
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
 			)
-		)
-		(case-upper-and-enclosed-lip-shapes
-			wall-xy-offset
-			wall-z-offset
+			(case-upper-and-enclosed-lip-shapes
+				wall-xy-offset
+				wall-z-offset
 
-			(partial
-				shape-place-at-thumb-cluster-key
-				0
-				thumb-cluster-rows-last-index
-			)
-			:west
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				thumb-cluster-rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
+				(partial
+					shape-place-at-key
+					:thumb-cluster
+					0
+					thumb-cluster-rows-last-index
+				)
+				:west
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					0
+					thumb-cluster-rows-last-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
 
-			(partial
-				shape-place-at-thumb-cluster-key
-				0
-				thumb-cluster-rows-last-index
-			)
-			:north
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				0
-				thumb-cluster-rows-last-index
-				:top-left-corner
-				key-socket-centered-location-dot
+				(partial
+					shape-place-at-key
+					:thumb-cluster
+					0
+					thumb-cluster-rows-last-index
+				)
+				:north
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					0
+					thumb-cluster-rows-last-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
 			)
 		)
 	)
 )
 
 (def thumb-cluster-to-keyboard-connecting-shape
-	(union
-		(hull-to-ground
-			(thumb-cluster-key-socket-place-absolute-dot
-				thumb-cluster-columns-last-index
-				0
-				:top-right-corner
-			)
-			(thumb-cluster-key-socket-place-absolute-dot
-				thumb-cluster-columns-last-index
-				0
-				:bottom-right-corner
-			)
-		)
-		(hull-to-ground
-			(case-upper-lip-shapes
-				(* 4 wall-xy-offset)
-				(* 2 wall-z-offset)
-
-				(partial shape-place-at-thumb-cluster-key
+	(let
+		[
+			main-rows-middle-index (rows-middle-index :main)
+			main-columns-last-index (columns-last-index :main)
+			thumb-cluster-columns-last-index (columns-last-index :thumb-cluster)
+			thumb-cluster-rows-last-index (rows-last-index :thumb-cluster)
+		]
+		(union
+			(hull-to-ground
+				(key-socket-place-absolute-dot
+					:thumb-cluster
 					thumb-cluster-columns-last-index
 					0
+					:top-right-corner
 				)
-				:south
-				(shape-place-at-thumb-cluster-key-sockets-relative
+				(key-socket-place-absolute-dot
+					:thumb-cluster
 					thumb-cluster-columns-last-index
 					0
-					:bottom-left-corner
+					:bottom-right-corner
+				)
+			)
+			(hull-to-ground
+				(case-upper-lip-shapes
+					(* 4 wall-xy-offset)
+					(* 2 wall-z-offset)
+
+					(partial
+						shape-place-at-key
+						:thumb-cluster
+						thumb-cluster-columns-last-index
+						0
+					)
+					:south
+					(shape-place-at-key-sockets-relative
+						:thumb-cluster
+						thumb-cluster-columns-last-index
+						0
+						:bottom-left-corner
+						key-socket-centered-location-dot
+					)
+
+					(partial shape-place-at-key
+						:thumb-cluster
+						thumb-cluster-columns-last-index
+						0
+					)
+					:south
+					(shape-place-at-key-sockets-relative
+						:thumb-cluster
+						thumb-cluster-columns-last-index
+						0
+						:bottom-right-corner
+						key-socket-centered-location-dot
+					)
+				)
+			)
+			(hull-triangle-mesh
+				(shape-place-at-key-sockets-absolute
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					thumb-cluster-rows-last-index
+					:top-right-corner
 					key-socket-centered-location-dot
 				)
-
-				(partial shape-place-at-thumb-cluster-key
-					thumb-cluster-columns-last-index
-					0
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					main-rows-middle-index
+					:bottom-right-corner
+					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
 				)
-				:south
-				(shape-place-at-thumb-cluster-key-sockets-relative
+				(shape-place-at-key-sockets-absolute
+					:thumb-cluster
 					thumb-cluster-columns-last-index
-					0
+					thumb-cluster-rows-last-index
+					:bottom-right-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					(dec main-rows-middle-index)
+					:top-right-corner
+					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
+				)
+				(shape-place-at-key-sockets-absolute
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					(dec thumb-cluster-rows-last-index)
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					(dec main-rows-middle-index)
+					:bottom-right-corner
+					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
+				)
+				(shape-place-at-key-sockets-absolute
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					(dec thumb-cluster-rows-last-index)
 					:bottom-right-corner
 					key-socket-centered-location-dot
 				)
 			)
-		)
-		(hull-triangle-mesh
-			(shape-place-at-thumb-cluster-key-sockets-absolute
-				thumb-cluster-columns-last-index
-				thumb-cluster-rows-last-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:bottom-right-corner
-				(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
-			)
-			(shape-place-at-thumb-cluster-key-sockets-absolute
-				thumb-cluster-columns-last-index
-				thumb-cluster-rows-last-index
-				:bottom-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				(dec rows-middle-index)
-				:top-right-corner
-				(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
-			)
-			(shape-place-at-thumb-cluster-key-sockets-absolute
-				thumb-cluster-columns-last-index
-				(dec thumb-cluster-rows-last-index)
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				(dec rows-middle-index)
-				:bottom-right-corner
-				(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
-			)
-			(shape-place-at-thumb-cluster-key-sockets-absolute
-				thumb-cluster-columns-last-index
-				(dec thumb-cluster-rows-last-index)
-				:bottom-right-corner
-				key-socket-centered-location-dot
-			)
-		)
-		(case-upper-and-enclosed-lip-shapes
-			wall-xy-offset
-			wall-z-offset
+			(case-upper-and-enclosed-lip-shapes
+				wall-xy-offset
+				wall-z-offset
 
-			(partial
-				shape-place-at-thumb-cluster-key
-				thumb-cluster-columns-last-index
-				thumb-cluster-rows-last-index
-			)
-			:north
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				thumb-cluster-columns-last-index
-				thumb-cluster-rows-last-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
+				(partial
+					shape-place-at-key
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					thumb-cluster-rows-last-index
+				)
+				:north
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					thumb-cluster-rows-last-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
 
-			(partial
-				(fn [shape]
-					(shape-place-at-key-sockets-absolute
-						columns-last-index
-						rows-middle-index
-						:bottom-right-corner
-						(translate
-							[0 wall-z-offset (* key-sockets-thickness 2)]
-							(rotate
-								(/ pi 2)
-								[0 1 0]
-								shape
+				(partial
+					(fn [shape]
+						(shape-place-at-key-sockets-absolute
+							:main
+							main-columns-last-index
+							main-rows-middle-index
+							:bottom-right-corner
+							(translate
+								[0 wall-z-offset (* key-sockets-thickness 2)]
+								(rotate
+									(/ pi 2)
+									[0 1 0]
+									shape
+								)
 							)
 						)
 					)
 				)
+				:north
+				(shape-place-at-key-sockets-relative
+					:thumb-cluster
+					thumb-cluster-columns-last-index
+					thumb-cluster-rows-last-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
 			)
-			:north
-			(shape-place-at-thumb-cluster-key-sockets-relative
-				thumb-cluster-columns-last-index
-				thumb-cluster-rows-last-index
-				:top-right-corner
-				key-socket-centered-location-dot
+			(hull-triangle-mesh
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					main-rows-middle-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					main-rows-middle-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					(+ main-rows-middle-index 1)
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					(+ main-rows-middle-index 1)
+					:bottom-right-corner
+					key-socket-centered-location-dot
+				)
 			)
-		)
-		(hull-triangle-mesh
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				(+ rows-middle-index 1)
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				(+ rows-middle-index 1)
-				:bottom-right-corner
-				key-socket-centered-location-dot
-			)
-		)
-		(hull-triangle-mesh
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				rows-middle-index
-				:top-left-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				(dec columns-last-index)
-				rows-middle-index
-				:top-right-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				columns-last-index
-				(inc rows-middle-index)
-				:bottom-left-corner
-				key-socket-centered-location-dot
-			)
-			(shape-place-at-key-sockets-absolute
-				(dec columns-last-index)
-				(inc rows-middle-index)
-				:bottom-right-corner
-				key-socket-centered-location-dot
+			(hull-triangle-mesh
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					main-rows-middle-index
+					:top-left-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					(dec main-columns-last-index)
+					main-rows-middle-index
+					:top-right-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					main-columns-last-index
+					(inc main-rows-middle-index)
+					:bottom-left-corner
+					key-socket-centered-location-dot
+				)
+				(shape-place-at-key-sockets-absolute
+					:main
+					(dec main-columns-last-index)
+					(inc main-rows-middle-index)
+					:bottom-right-corner
+					key-socket-centered-location-dot
+				)
 			)
 		)
 	)
@@ -3657,20 +3839,25 @@
 
 ; Offsets for the controller/trrs holder cutout
 (def holder-offset
-  (case rows-count
-    4 -3.5
-    5 (if true 0 -6.5)
-    6 (if true 3.2 2.2)))
+	(case (rows-count :main)
+		4 -3.5
+		5 (if true 0 -6.5)
+		6 (if true 3.2 2.2)
+	)
+)
 
 (def notch-offset
-  (case rows-count
-    4 3.35
-    5 0.15
-    6 -5.07))
+	(case (rows-count :main)
+		4 3.35
+		5 0.15
+		6 -5.07
+	)
+)
 
 ; Cutout for MCU holder
 (def usb-holder-ref
 	(key-get-position
+		:main
 		0
 		0
 		(map -
@@ -3713,7 +3900,7 @@
 		(union
 			(key-sockets-all-shapes :main)
 			;;key-caps-all-shapes
-			key-sockets-interconnecting-mesh-shape
+			(key-sockets-interconnecting-mesh-shape :main)
 			(key-sockets-all-shapes :thumb-cluster)
 			(key-sockets-interconnecting-mesh-shape :thumb-cluster)
 			thumb-cluster-case-walls
@@ -3754,8 +3941,8 @@
 				(project
 					;;(difference
 						(union
-							key-sockets-all-shapes
-							key-sockets-interconnecting-mesh-shape
+							(key-sockets-all-shapes :main)
+							(key-sockets-interconnecting-mesh-shape :main)
 							case-walls
 						)
 						;;(translate [0 0 -10] screw-insert-screw-holes)

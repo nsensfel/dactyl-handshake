@@ -124,9 +124,9 @@
 					this-columns-last-index (columns-last-index board)
 				]
 				(cond
-					(and (== row (+ this-rows-middle-index 2)) (== column 0)) -12
+					(and (== row (+ this-rows-middle-index 2)) (== column 0)) 0
 					(and (== row (+ this-rows-middle-index 1)) (== column 0)) 12
-					(and (<= row this-rows-middle-index) (== column 0)) 8
+					;;(and (<= row this-rows-middle-index) (== column 0)) 8
 					(== row this-rows-last-index) 7
 					(and (> row this-rows-middle-index) (> column 0)) 0
 					(< row this-rows-middle-index) 7.5
@@ -169,6 +169,7 @@
 							(+ 2 (- row this-rows-middle-index))
 						)
 					(== column this-columns-last-index) 6
+					(== column 0) 5
 					:else 2.5
 				)
 			)
@@ -199,6 +200,9 @@
 					(> row this-rows-last-index) :void-no-walls
 					(< column 0) :void-no-walls
 					(< row 0) :void-no-walls
+
+					;; Last Pinky key
+					(and (== column 0) (== row this-rows-last-index)) :filled
 
 					;; Thumb-cluster side
 					(== column this-columns-last-index)
@@ -253,8 +257,8 @@
 
 					(== column 0) ;; Pinky. Tough to reach anything.
 						(cond
+							(== row (+ 2 this-rows-middle-index)) [0 0 20]
 							(== row (+ 1 this-rows-middle-index)) [0 0 20]
-							(== row (+ 2 this-rows-middle-index)) [0 0 40]
 							(== row this-rows-middle-index) [0 0 10]
 							(== row (- this-rows-middle-index 1)) [0 0 5]
 
@@ -307,8 +311,6 @@
 				(== column 0) ;; Pinky.
 					(case (- (rows-middle-index board) row)
 						-1 [(* 0.03 pi) 0 0]
-						1 [(* 0.2 pi) 0 0]
-						2 [(* 0.25 pi) 0 0]
 						[0 0 0]
 					)
 
@@ -3899,7 +3901,7 @@
 	(difference
 		(union
 			(key-sockets-all-shapes :main)
-			;;key-caps-all-shapes
+			;;(key-caps-all-shapes :main)
 			(key-sockets-interconnecting-mesh-shape :main)
 			(key-sockets-all-shapes :thumb-cluster)
 			(key-sockets-interconnecting-mesh-shape :thumb-cluster)

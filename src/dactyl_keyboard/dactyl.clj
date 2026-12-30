@@ -175,8 +175,8 @@
 				)
 			)
 
-		:thumb-cluster
-		:else
+		:thumb-cluster 2
+		:else 0
 	)
 )
 
@@ -192,8 +192,8 @@
 		:main
 			(let
 				[
-					this-rows-middle-index (rows-middle-index board)
 					this-rows-last-index (rows-last-index board)
+					this-columns-last-index (columns-last-index board)
 				]
 				(cond
 					;; Sanity checks:
@@ -222,6 +222,14 @@
 			)
 
 		:thumb-cluster
+			(cond
+				(> 0 column) :void
+				(> 0 row) :void
+				(< (columns-last-index board) column) :void
+				(< (rows-last-index board) row) :void
+				:else :socket
+			)
+
 		:else :void
 	)
 )
@@ -236,7 +244,6 @@
 					this-rows-middle-index (rows-middle-index board)
 					this-rows-last-index (rows-last-index board)
 					this-columns-middle-index (columns-middle-index board)
-					this-columns-last-index (columns-last-index board)
 				]
 				(cond
 					;; impossible cond.
@@ -271,8 +278,25 @@
 			)
 
 		:thumb-cluster
+			(let
+				[
+					this-rows-last-index (rows-last-index board)
+				]
+				(cond
+					(and
+						(== row this-rows-last-index)
+						(or
+							(== column 0)
+							(== column (columns-last-index board))
+						)
+					)
+						[0 0 10]
+					(== row this-rows-last-index) [0 0 8]
+					:else [0 0 0]
+				)
+			)
 
-		:else
+		:else [0 0 0]
 	)
 )
 
@@ -296,9 +320,9 @@
 				:else [0 0 0]
 			)
 
-		:thumb-cluster
+		:thumb-cluster [0 0 0]
 
-		:else
+		:else [0 0 0]
 	)
 )
 
@@ -328,21 +352,21 @@
 						;;(* 1.2 columns-base-curvature) ;; pinky is shorter
 
 					(== row this-rows-last-index)
-						(* 0.2 this-columns-base-curvature)
+						(* 0.2 (columns-base-curvature board))
 
 					(and
 						(> row this-rows-middle-index)
 						(not (== column this-columns-last-index))
 					)
-						(* 0.5 this-columns-base-curvature)
+						(* 0.5 (columns-base-curvature board))
 
 					(and
 						(>= row this-rows-middle-index)
 						(== column this-columns-middle-index)
 					)
-						(* 0.9 this-columns-base-curvature) ;; middle finger is longer.
+						(* 0.9 (columns-base-curvature board)) ;; middle finger is longer.
 
-					:else this-columns-base-curvature
+					:else (columns-base-curvature board)
 				)
 			)
 
@@ -387,51 +411,6 @@
 ;; the walls.
 (def bezel-width 4)
 (def bezel-depth 1)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Thumb Cluster Settings ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;; Margin between two columns (horizontal space between keys).
-(defn thumb-cluster-key-inter-column-margin [_column _row] 2)
-
-(defn thumb-cluster-key-status [column row]
-	(cond
-		(> 0 column) :void
-		(> 0 row) :void
-		(< thumb-cluster-columns-last-index column) :void
-		(< thumb-cluster-rows-last-index row) :void
-		:else :socket
-	)
-)
-
-(defn thumb-cluster-key-offset [column row]
-	(cond
-		(and
-			(== row thumb-cluster-rows-last-index)
-			(or
-				(== column 0)
-				(== column thumb-cluster-columns-last-index)
-			)
-		)
-			[0 0 10]
-		(== row thumb-cluster-rows-last-index) [0 0 8]
-		:else [0 0 0]
-	)
-)
-
-(defn thumb-cluster-key-rotation [column row]
-	(cond
-		:else [0 0 0]
-	)
-)
-
-(defn thumb-cluster-key-column-curvature [_column _row]
-	thumb-cluster-columns-base-curvature
-)
-
-(defn thumb-cluster-key-row-curvature [_column _row]
-	thumb-cluster-rows-base-curvature
-)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;; GENERAL UTILITY FUNCTIONS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -3732,11 +3711,11 @@
 (def model-left
 	(difference
 		(union
-			key-sockets-all-shapes
+			(key-sockets-all-shapes :main)
 			;;key-caps-all-shapes
 			key-sockets-interconnecting-mesh-shape
-			thumb-cluster-key-sockets-all-shapes
-			thumb-cluster-key-sockets-interconnecting-mesh-shape
+			(key-sockets-all-shapes :thumb-cluster)
+			(key-sockets-interconnecting-mesh-shape :thumb-cluster)
 			thumb-cluster-case-walls
 			thumb-cluster-to-keyboard-connecting-shape
 			(difference

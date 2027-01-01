@@ -413,9 +413,13 @@
 (def bezel-depth 1)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;; GENERAL UTILITY FUNCTIONS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;; GEOMETRIC FUNCTIONS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-(defn rotate-around-x [angle position]
+;; Geofun functions: functions that place stuff should all be written as
+;; geofun-something, with the first argument being the transformation functions.
+;; This lets you reuse the function both as location computer and shape placer.
+
+(defn compute-rotate-around-x [angle position]
 	(mmul
 		[
 			[1 0 0]
@@ -426,7 +430,7 @@
 	)
 )
 
-(defn rotate-around-y [angle position]
+(defn compute-rotate-around-y [angle position]
 	(mmul
 		[
 			[(Math/cos angle)     0 (Math/sin angle)]
@@ -437,7 +441,7 @@
 	)
 )
 
-(defn rotate-around-z [angle position]
+(defn compute-rotate-around-z [angle position]
 	(mmul
 		[
 			[(Math/cos angle) (- (Math/sin angle)) 0]
@@ -448,6 +452,7 @@
 	)
 )
 
+;; Not a geofun.
 (defn hull-triangle-mesh [& shapes]
 	(apply union
 		(map
@@ -692,6 +697,33 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Placement Functions ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;
+(defrecord GeometricFunctions
+	[
+		translate
+		rotate-x
+		rotate-y
+		rotate-z
+	]
+)
+
+(def geofuns-compute-location
+	(->GeometricFunctions
+		(partial map +)
+		compute-rotate-around-x
+		compute-rotate-around-y
+		compute-rotate-around-z
+	)
+)
+
+(def geofuns-place-at-location
+	(->GeometricFunctions
+		translate
+		(fn [angle obj] (rotate angle [1 0 0] obj))
+		(fn [angle obj] (rotate angle [0 1 0] obj))
+		(fn [angle obj] (rotate angle [0 0 1] obj))
+	)
+)
+
 (def cap-top-height (+ key-sockets-thickness sa-profile-key-height))
 
 (defn key-outer-height [board column row]
@@ -713,24 +745,21 @@
 (declare key-get-position)
 (declare key-get-relative-position)
 
-(defn shape-place-at-board-origin
+(defn geofun-place-at-board-origin
 	[
 		board
-		translate-fn
-		rotate-x-fn
-		rotate-y-fn
-		rotate-z-fn
-		shape
+		geofuns
+		target
 	]
 	(case board
 		:main
 			;; Lift to the keyboard's center height.
-			(translate-fn
+			((:translate geofuns)
 				[0 0 keyboard-center-height]
 				;; Apply the keyboard's tenting angle.
-				(rotate-y-fn
+				((:rotate-y geofuns)
 					keyboard-tenting-angle
-					shape
+					target
 				)
 			)
 
@@ -745,21 +774,18 @@
 							[0 0 0]
 						)
 				]
-				(shape-place-at-board-origin
+				(geofun-place-at-board-origin
 					:main
-					translate-fn
-					rotate-x-fn
-					rotate-y-fn
-					rotate-z-fn
-					(translate-fn
+					geofuns
+					((:translate geofuns)
 						(key-get-position :main (columns-last-index :main) 1 [0 0 0])
-						(rotate-y-fn
+						((:rotate-y geofuns)
 							keyboard-tenting-angle
-							(rotate-z-fn
+							((:rotate-z geofuns)
 								(* pi -0.18)
-								(rotate-y-fn
+								((:rotate-y geofuns)
 									(/ pi 2)
-									(translate-fn
+									((:translate geofuns)
 										;; Trying to set it at the top of the base keyboard key,
 										;; but that's not quite right. This may be related to
 										;; the computation being centered around a row and column.
@@ -799,7 +825,7 @@
 											;; Guessing...
 											0;;(+ wall-xy-offset key-sockets-thickness)
 										]
-										shape
+										target
 									)
 								)
 							)
@@ -808,18 +834,15 @@
 				)
 			)
 
-		shape
+		target
 	)
 )
 
-(defn key-apply-geometry
+(defn geofun-place-at-key-center
 	[
 		board
-		apply-board-origin
-		translate-fn
-		rotate-x-fn
-		rotate-y-fn
-		rotate-z-fn
+		start-at-board-origin
+		geofuns
 		column
 		row
 		shape
@@ -853,13 +876,13 @@
 			rotation-z (nth rotations 2)
 
 			adjusted-shape
-				(translate-fn
+				((:translate geofuns)
 					(key-offset board column row)
-					(rotate-x-fn
+					((:rotate-x geofuns)
 						rotation-x
-						(rotate-y-fn
+						((:rotate-y geofuns)
 							rotation-y
-							(rotate-z-fn
+							((:rotate-z geofuns)
 								rotation-z
 								shape
 							)
@@ -870,7 +893,7 @@
 			placed-in-column
 				(if (== this-rows-middle-index row)
 					adjusted-shape
-					(translate-fn
+					((:translate geofuns)
 						[
 							0
 							(/
@@ -896,7 +919,7 @@
 												(* row-range-sign row-parent-relative-index)
 											)
 									]
-									(rotate-x-fn
+									((:rotate-x geofuns)
 										(*
 											(key-column-curvature
 												board
@@ -905,7 +928,7 @@
 											)
 											row-range-sign
 										)
-										(translate-fn
+										((:translate geofuns)
 											[
 												0
 												(*
@@ -930,12 +953,12 @@
 									)
 								)
 							)
-							(rotate-x-fn
+							((:rotate-x geofuns)
 								(*
 									(key-column-curvature board column row)
 									row-range-sign
 								)
-								(translate-fn
+								((:translate geofuns)
 									[
 										0
 										(*
@@ -961,7 +984,7 @@
 			placed-in-column-and-row
 				(if (== this-columns-middle-index column)
 					placed-in-column
-					(translate-fn
+					((:translate geofuns)
 						[
 							(/
 								(*
@@ -990,7 +1013,7 @@
 												)
 											)
 									]
-									(rotate-y-fn
+									((:rotate-y geofuns)
 										(*
 											(key-row-curvature
 												board
@@ -999,7 +1022,7 @@
 											)
 											column-range-sign
 										)
-										(translate-fn
+										((:translate geofuns)
 											[
 												(*
 													column-range-sign
@@ -1027,12 +1050,12 @@
 									)
 								)
 							)
-							(rotate-y-fn
+							((:rotate-y geofuns)
 								(*
 									(key-row-curvature board column row)
 									column-range-sign
 								)
-								(translate-fn
+								((:translate geofuns)
 									[
 										(*
 											(/
@@ -1063,13 +1086,10 @@
 					)
 				)
 		]
-		(if apply-board-origin
-			(shape-place-at-board-origin
+		(if start-at-board-origin
+			(geofun-place-at-board-origin
 				board
-				translate-fn
-				rotate-x-fn
-				rotate-y-fn
-				rotate-z-fn
+				geofuns
 				placed-in-column-and-row
 			)
 			placed-in-column-and-row
@@ -1078,14 +1098,11 @@
 )
 
 ;; Places a shape at the location of the given key.
-(defn shape-place-at-key [board column row shape]
-	(key-apply-geometry
+(defn shape-place-at-key-center [board column row shape]
+	(geofun-place-at-key-center
 		board
 		true
-		translate
-		(fn [angle obj] (rotate angle [1 0 0] obj))
-		(fn [angle obj] (rotate angle [0 1 0] obj))
-		(fn [angle obj] (rotate angle [0 0 1] obj))
+		geofuns-place-at-location
 		column
 		row
 		shape
@@ -1094,13 +1111,10 @@
 
 ;; Computes the absolute position of a position relative to a key
 (defn key-get-position [board column row position]
-	(key-apply-geometry
+	(geofun-place-at-key-center
 		board
 		true
-		(partial map +)
-		rotate-around-x
-		rotate-around-y
-		rotate-around-z
+		geofuns-compute-location
 		column
 		row
 		position
@@ -1109,13 +1123,10 @@
 
 ;; Computes the absolute position of a position relative to a key
 (defn key-get-relative-position [board column row position]
-	(key-apply-geometry
+	(geofun-place-at-key-center
 		board
 		false
-		(partial map +)
-		rotate-around-x
-		rotate-around-y
-		rotate-around-z
+		geofuns-compute-location
 		column
 		row
 		position
@@ -1137,7 +1148,7 @@
 					key-sockets-1u-shape
 				)
 
-				(shape-place-at-key board column row)
+				(shape-place-at-key-center board column row)
 			)
 		)
 		(for
@@ -1148,7 +1159,7 @@
 			]
 			(->>
 				key-socket-1u-filled-shape
-				(shape-place-at-key board column row)
+				(shape-place-at-key-center board column row)
 			)
 		)
 	)
@@ -1171,7 +1182,7 @@
 							1
 						)
 					)
-					(shape-place-at-key board column row)
+					(shape-place-at-key-center board column row)
 				)
 			)
 		)
@@ -1210,434 +1221,115 @@
 )
 
 ;;;; Placement around socket, relative generic functions ;;;;;;;;;;;;;;;;;;;;;;;
-(defn shape-place-at-sized-key-sockets-top-middle-relative
-	[
-		height
-		_width
-		shape
-	]
-	(translate
-		[
-			0
-			(/ height 2)
-			0
-		]
-		shape
+(defn key-socket-type-to-size [socket-type]
+	(case socket-type
+		:s1-5u-horizontal
+			[
+				key-sockets-1-5u-horizontal-outer-height
+				key-sockets-1-5u-horizontal-outer-width
+			]
+
+		:s1-5u-vertical
+			[
+				key-sockets-1-5u-vertical-outer-height
+				key-sockets-1-5u-vertical-outer-width
+			]
+
+		[key-sockets-1u-outer-height key-sockets-1u-outer-width]
 	)
 )
 
-(defn shape-place-at-sized-key-sockets-bottom-middle-relative
-	[
-		height
-		_width
-		shape
-	]
-	(translate
+(defn geofun-shift-around-key-socket
+	(
 		[
-			0
-			(/ height -2)
-			0
+			board
+			geofuns
+			column
+			row
+			vertical-location
+			horizontal-location
+			distance-is-vertical
+			distance
+			target
 		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-right-middle-relative
-	[
-		_height
-		width
-		shape
-	]
-	(translate
-		[
-			(/ width 2)
-			0
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-left-middle-relative
-	[
-		_height
-		width
-		shape
-	]
-	(translate
-		[
-			(/ width 2)
-			0
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-top-almost-right-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(-
-				(/ width 2)
-				distance
+		((:translate geofuns)
+			(let
+				[
+					[height width]
+						(key-socket-type-to-size (key-type board column row))
+				]
+				[
+					(case horizontal-location
+						:left (+ (/ width -2) (if distance-is-vertical 0 distance))
+						:right (- (/ width 2) (if distance-is-vertical 0 distance))
+						0
+					)
+					(case vertical-location
+						:top (- (/ height 2) (if distance-is-vertical distance 0))
+						:bottom (+ (/ height -2) (if distance-is-vertical distance 0))
+						0
+					)
+					0
+				]
 			)
-			(/ height 2)
-			0
-		]
-		shape
+			target
+		)
 	)
-)
-
-(defn shape-place-at-sized-key-sockets-right-almost-top-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
+	(
 		[
-			(/ width 2)
-			(- (/ height 2) distance)
-			0
+			board
+			geofuns
+			column
+			row
+			vertical-location
+			horizontal-location
+			target
 		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-top-almost-left-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(+
-				(/ width -2)
-				distance
+		((:translate geofuns)
+			(let
+				[
+					[height width]
+						(key-socket-type-to-size (key-type board column row))
+				]
+				[
+					(case horizontal-location
+						:left (width -2)
+						:right (/ width 2)
+						0
+					)
+					(case vertical-location
+						:top (/ height 2)
+						:bottom (/ height -2)
+						0
+					)
+					0
+				]
 			)
-			(/ height 2)
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-left-almost-top-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(/ width -2)
-			(+
-				(/ height 2)
-				distance
-			)
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-bottom-almost-left-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(+ (/ width -2) distance)
-			(/ height -2)
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-left-almost-bottom-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(/ width -2)
-			(+ (/ height -2) distance)
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-bottom-almost-right-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(- (/ width 2) distance)
-			(/ height -2)
-			0
-		]
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-right-almost-bottom-corner-relative
-	[
-		distance
-		height
-		width
-		shape
-	]
-	(translate
-		[
-			(/ width 2)
-			(+ (/ height -2) distance)
-			0
-		]
-		shape
-	)
-)
-
-
-(defn shape-place-at-sized-key-sockets-top-left-corner-relative
-	[
-		height
-		width
-		shape
-	]
-	(shape-place-at-sized-key-sockets-top-almost-left-corner-relative
-		0
-		height
-		width
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-top-right-corner-relative
-	[
-		height
-		width
-		shape
-	]
-	(shape-place-at-sized-key-sockets-top-almost-right-corner-relative
-		0
-		height
-		width
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-bottom-left-corner-relative
-	[
-		height
-		width
-		shape
-	]
-	(shape-place-at-sized-key-sockets-bottom-almost-left-corner-relative
-		0
-		height
-		width
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-bottom-right-corner-relative
-	[
-		height
-		width
-		shape
-	]
-	(shape-place-at-sized-key-sockets-bottom-almost-right-corner-relative
-		0
-		height
-		width
-		shape
-	)
-)
-
-(defn shape-place-at-sized-key-sockets-relative
-	[
-		socket-type
-		location
-		distance
-		shape
-	]
-	(let
-		[
-			[height width]
-				(case socket-type
-					:s1-5u-horizontal
-						[
-							key-sockets-1-5u-horizontal-outer-height
-							key-sockets-1-5u-horizontal-outer-width
-						]
-
-					:s1-5u-vertical
-						[
-							key-sockets-1-5u-vertical-outer-height
-							key-sockets-1-5u-vertical-outer-width
-						]
-
-					[key-sockets-1u-outer-height key-sockets-1u-outer-width]
-				)
-		]
-		(case location
-			:top-middle
-				(shape-place-at-sized-key-sockets-top-middle-relative
-					height
-					width
-					shape
-				)
-
-			:left-middle
-				(shape-place-at-sized-key-sockets-left-middle-relative
-					height
-					width
-					shape
-				)
-
-			:right-middle
-				(shape-place-at-sized-key-sockets-right-middle-relative
-					height
-					width
-					shape
-				)
-
-			:bottom-middle
-				(shape-place-at-sized-key-sockets-bottom-middle-relative
-					height
-					width
-					shape
-				)
-
-			:top-left-corner
-				(shape-place-at-sized-key-sockets-top-left-corner-relative
-					height
-					width
-					shape
-				)
-
-			:top-right-corner
-				(shape-place-at-sized-key-sockets-top-right-corner-relative
-					height
-					width
-					shape
-				)
-
-			:bottom-left-corner
-				(shape-place-at-sized-key-sockets-bottom-left-corner-relative
-					height
-					width
-					shape
-				)
-
-			:bottom-right-corner
-				(shape-place-at-sized-key-sockets-bottom-right-corner-relative
-					height
-					width
-					shape
-				)
-
-			:top-almost-left-corner
-				(shape-place-at-sized-key-sockets-top-almost-left-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:top-almost-right-corner
-				(shape-place-at-sized-key-sockets-top-almost-right-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:left-almost-top-corner
-				(shape-place-at-sized-key-sockets-left-almost-top-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:left-almost-bottom-corner
-				(shape-place-at-sized-key-sockets-left-almost-bottom-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:right-almost-top-corner
-				(shape-place-at-sized-key-sockets-right-almost-top-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:right-almost-bottom-corner
-				(shape-place-at-sized-key-sockets-right-almost-bottom-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			:bottom-almost-left-corner
-				(shape-place-at-sized-key-sockets-bottom-almost-left-corner-relative
-					distance
-					height
-					width
-					shape
-				)
-
-			(shape-place-at-sized-key-sockets-bottom-almost-right-corner-relative
-				distance
-				height
-				width
-				shape
-			)
+			target
 		)
 	)
 )
 
-(defn shape-place-at-key-sockets-relative
+(defn shape-shift-around-key-socket
 	(
 		[
 			board
 			column
 			row
-			location
-			shape
+			vertical-location
+			horizontal-location
+			distance-is-vertical
 			distance
+			shape
 		]
-		(shape-place-at-sized-key-sockets-relative
-			(key-type board column row)
-			location
+		(geofun-shift-around-key-socket
+			board
+			geofuns-place-at-location
+			column
+			row
+			vertical-location
+			horizontal-location
+			distance-is-vertical
 			distance
 			shape
 		)
@@ -1647,35 +1339,45 @@
 			board
 			column
 			row
-			location
+			vertical-location
+			horizontal-location
 			shape
 		]
-		(shape-place-at-sized-key-sockets-relative
-			(key-type board column row)
-			location
-			0
+		(geofun-shift-around-key-socket
+			board
+			geofuns-place-at-location
+			column
+			row
+			vertical-location
+			horizontal-location
 			shape
 		)
 	)
 )
 
-(defn shape-place-at-key-sockets-absolute
+(defn shape-place-around-key-socket
 	(
 		[
 			board
 			column
 			row
-			location
+			vertical-location
+			horizontal-location
+			distance-is-vertical
 			distance
 			shape
 		]
-		(shape-place-at-key
+		(shape-place-at-key-center
 			board
 			column
 			row
-			(shape-place-at-sized-key-sockets-relative
-				(key-type board column row)
-				location
+			(shape-shift-around-key-socket
+				board
+				column
+				row
+				vertical-location
+				horizontal-location
+				distance-is-vertical
 				distance
 				shape
 			)
@@ -1686,42 +1388,46 @@
 			board
 			column
 			row
-			location
+			vertical-location
+			horizontal-location
 			shape
 		]
-		(shape-place-at-key
+		(shape-place-at-key-center
 			board
 			column
 			row
-			(shape-place-at-sized-key-sockets-relative
-				(key-type board column row)
-				location
-				0
+			(shape-shift-around-key-socket
+				board
+				column
+				row
+				vertical-location
+				horizontal-location
 				shape
 			)
 		)
 	)
 )
 
-(defn key-socket-place-absolute-dot
+(defn dot-place-around-key-socket
 	(
 		[
 			board
 			column
 			row
-			location
+			vertical-location
+			horizontal-location
+			distance-is-vertical
 			distance
 		]
-		(shape-place-at-key
+		(shape-place-around-key-socket
 			board
 			column
 			row
-			(shape-place-at-sized-key-sockets-relative
-				(key-type board column row)
-				location
-				distance
-				key-socket-centered-location-dot
-			)
+			vertical-location
+			horizontal-location
+			distance-is-vertical
+			distance
+			key-socket-centered-location-dot
 		)
 	)
 	(
@@ -1729,18 +1435,16 @@
 			board
 			column
 			row
-			location
+			vertical-location
+			horizontal-location
 		]
-		(shape-place-at-key
+		(shape-place-around-key-socket
 			board
 			column
 			row
-			(shape-place-at-sized-key-sockets-relative
-				(key-type board column row)
-				location
-				0
-				key-socket-centered-location-dot
-			)
+			vertical-location
+			horizontal-location
+			key-socket-centered-location-dot
 		)
 	)
 )
@@ -1770,29 +1474,33 @@
 					:when (key-is-not-void? board (dec column) row)
 				]
 				(hull-triangle-mesh
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						(dec column)
 						row
-						:top-right-corner
+						:top
+						:right
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						row
-						:top-left-corner
+						:top
+						:left
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						(dec column)
 						row
-						:bottom-right-corner
+						:bottom
+						:right
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						row
-						:bottom-left-corner
+						:bottom
+						:left
 					)
 				)
 			)
@@ -1808,29 +1516,33 @@
 						)
 				]
 				(hull-triangle-mesh
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						(dec row)
-						:top-left-corner
+						:top
+						:left
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						(dec row)
-						:top-right-corner
+						:top
+						:right
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						row
-						:bottom-left-corner
+						:bottom
+						:left
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						row
-						:bottom-right-corner
+						:bottom
+						:right
 					)
 				)
 			)
@@ -1849,29 +1561,33 @@
 						)
 				]
 				(hull-triangle-mesh
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						(dec column)
 						(dec row)
-						:top-right-corner
+						:top
+						:right
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						(dec row)
-						:top-left-corner
+						:top
+						:left
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						(dec column)
 						row
-						:bottom-right-corner
+						:bottom
+						:right
 					)
-					(key-socket-place-absolute-dot
+					(dot-place-around-key-socket
 						board
 						column
 						row
-						:bottom-left-corner
+						:bottom
+						:left
 					)
 				)
 			)
@@ -2577,11 +2293,11 @@
 			xy-offset
 			z-offset
 
-			(partial shape-place-at-key board column-1 row-1)
+			(partial shape-place-at-key-center board column-1 row-1)
 			direction-1
 			shape-1
 
-			(partial shape-place-at-key board column-2 row-2)
+			(partial shape-place-at-key-center board column-2 row-2)
 			direction-2
 			shape-2
 		)
@@ -2609,13 +2325,13 @@
 		(wall-and-case-upper-lip-shapes
 			xy-offset-1
 			z-offset-1
-			(partial shape-place-at-key board column-1 row-1)
+			(partial shape-place-at-key-center board column-1 row-1)
 			direction-1
 			shape-1
 
 			xy-offset-2
 			z-offset-2
-			(partial shape-place-at-key board column-2 row-2)
+			(partial shape-place-at-key-center board column-2 row-2)
 			direction-2
 			shape-2
 		)
@@ -2647,13 +2363,13 @@
 			z-offset
 
 			(fn [shape]
-				(translate offset (shape-place-at-key board column-1 row-1 shape))
+				(translate offset (shape-place-at-key-center board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
 
 			(fn [shape]
-				(translate offset (shape-place-at-key board column-2 row-2 shape))
+				(translate offset (shape-place-at-key-center board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -2683,13 +2399,13 @@
 			z-offset
 
 			(fn [shape]
-				(translate offset-1 (shape-place-at-key board column-1 row-1 shape))
+				(translate offset-1 (shape-place-at-key-center board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
 
 			(fn [shape]
-				(translate offset-2 (shape-place-at-key board column-2 row-2 shape))
+				(translate offset-2 (shape-place-at-key-center board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -2719,7 +2435,7 @@
 			xy-offset-1
 			z-offset-1
 			(fn [shape]
-				(translate offset-1 (shape-place-at-key board column-1 row-1 shape))
+				(translate offset-1 (shape-place-at-key-center board column-1 row-1 shape))
 			)
 			direction-1
 			shape-1
@@ -2727,7 +2443,7 @@
 			xy-offset-2
 			z-offset-2
 			(fn [shape]
-				(translate offset-2 (shape-place-at-key board column-2 row-2 shape))
+				(translate offset-2 (shape-place-at-key-center board column-2 row-2 shape))
 			)
 			direction-2
 			shape-2
@@ -2816,22 +2532,24 @@
 							x
 							0
 							:south
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								x
 								0
-								:bottom-left-corner
+								:bottom
+								:left
 								key-socket-centered-location-dot
 							)
 
 							x
 							0
 							:south
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								x
 								0
-								:bottom-right-corner
+								:bottom
+								:right
 								key-socket-centered-location-dot
 							)
 							[
@@ -2844,11 +2562,12 @@
 					(when (not (= (key-status :main x 0) :void-no-walls))
 						(hull-triangle-mesh
 							;; FIXME: it's a mess, but here should be the palm rest
-							(shape-place-at-key-sockets-absolute
+							(shape-place-around-key-socket
 								:main
 								x
 								0
-								:bottom-left-corner
+								:bottom
+								:left
 								key-socket-centered-location-dot
 							)
 							(translate
@@ -2857,19 +2576,21 @@
 									thumb-cluster-south-east-keyboard-height-offset
 									thumb-cluster-south-east-keyboard-depth-offset
 								]
-								(shape-place-at-key-sockets-absolute
+								(shape-place-around-key-socket
 									:main
 									x
 									0
-									:bottom-left-corner
+									:bottom
+									:left
 									key-socket-centered-location-dot
 								)
 							)
-							(shape-place-at-key-sockets-absolute
+							(shape-place-around-key-socket
 								:main
 								x
 								0
-								:bottom-right-corner
+								:bottom
+								:right
 								key-socket-centered-location-dot
 							)
 							(translate
@@ -2878,20 +2599,22 @@
 									thumb-cluster-south-east-keyboard-height-offset
 									thumb-cluster-south-east-keyboard-depth-offset
 								]
-								(shape-place-at-key-sockets-absolute
+								(shape-place-around-key-socket
 									:main
 									x
 									0
-									:bottom-right-corner
+									:bottom
+									:right
 									key-socket-centered-location-dot
 								)
 							)
 							(when (not (= (key-status :main (+ x 1) 0) :void-no-walls))
-								(shape-place-at-key-sockets-absolute
+								(shape-place-around-key-socket
 									:main
 									(+ x 1)
 									0
-									:bottom-left-corner
+									:bottom
+									:left
 									key-socket-centered-location-dot
 								)
 							)
@@ -2902,11 +2625,12 @@
 										thumb-cluster-south-east-keyboard-height-offset
 										thumb-cluster-south-east-keyboard-depth-offset
 									]
-									(shape-place-at-key-sockets-absolute
+									(shape-place-around-key-socket
 										:main
 										(+ x 1)
 										0
-										:bottom-left-corner
+										:bottom
+										:left
 										key-socket-centered-location-dot
 									)
 								)
@@ -2928,22 +2652,24 @@
 							x
 							main-rows-last-index
 							:north
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								x
 								main-rows-last-index
-								:top-left-corner
+								:top
+								:left
 								key-socket-centered-location-dot
 							)
 
 							x
 							main-rows-last-index
 							:north
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								x
 								main-rows-last-index
-								:top-right-corner
+								:top
+								:right
 								key-socket-centered-location-dot
 							)
 						)
@@ -2963,22 +2689,24 @@
 							x
 							0
 							:south
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								x
 								0
-								:bottom-left-corner
+								:bottom
+								:left
 								key-socket-centered-location-dot
 							)
 
 							(dec x)
 							0
 							:south
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								(dec x)
 								0
-								:bottom-right-corner
+								:bottom
+								:right
 								key-socket-centered-location-dot
 							)
 							[
@@ -2996,22 +2724,24 @@
 						x
 						main-rows-last-index
 						:north
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							x
 							main-rows-last-index
-							:top-left-corner
+							:top
+							:left
 							key-socket-centered-location-dot
 						)
 
 						(dec x)
 						main-rows-last-index
 						:north
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							(dec x)
 							main-rows-last-index
-							:top-right-corner
+							:top
+							:right
 							key-socket-centered-location-dot
 						)
 					)
@@ -3030,22 +2760,24 @@
 						0
 						y
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							0
 							y
-							:top-left-corner
+							:top
+							:left
 							key-socket-centered-location-dot
 						)
 
 						0
 						y
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							0
 							y
-							:bottom-left-corner
+							:bottom
+							:left
 							key-socket-centered-location-dot
 						)
 					)
@@ -3064,22 +2796,24 @@
 							main-columns-last-index
 							y
 							:east
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								main-columns-last-index
 								y
-								:top-right-corner
+								:top
+								:right
 								key-socket-centered-location-dot
 							)
 
 							main-columns-last-index
 							y
 							:east
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								main-columns-last-index
 								y
-								:bottom-right-corner
+								:bottom
+								:right
 								key-socket-centered-location-dot
 							)
 						)
@@ -3098,22 +2832,24 @@
 						0
 						y
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							0
 							y
-							:bottom-left-corner
+							:bottom
+							:left
 							key-socket-centered-location-dot
 						)
 
 						0
 						(dec y)
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:main
 							0
 							(dec y)
-							:top-left-corner
+							:top
+							:left
 							key-socket-centered-location-dot
 						)
 					)
@@ -3132,22 +2868,24 @@
 							main-columns-last-index
 							y
 							:east
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								main-columns-last-index
 								y
-								:bottom-right-corner
+								:bottom
+								:right
 								key-socket-centered-location-dot
 							)
 
 							main-columns-last-index
 							(dec y)
 							:east
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:main
 								main-columns-last-index
 								(dec y)
-								:top-right-corner
+								:top
+								:right
 								key-socket-centered-location-dot
 							)
 						)
@@ -3167,22 +2905,24 @@
 				main-columns-last-index
 				main-rows-last-index
 				:north
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					columns-last-index
 					rows-last-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
 
 				main-columns-last-index
 				main-rows-last-index
 				:east
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					main-columns-last-index
 					main-rows-last-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
 			)
@@ -3194,22 +2934,24 @@
 				0
 				main-rows-last-index
 				:north
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					main-rows-last-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
 
 				0
 				main-rows-last-index
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					main-rows-last-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
 			)
@@ -3221,22 +2963,24 @@
 				0
 				0
 				:south
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 
 				0
 				0
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 				[
@@ -3253,22 +2997,24 @@
 				(dec main-columns-last-index)
 				0
 				:south
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					main-columns-last-index
 					0
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
 
 				(dec main-columns-last-index)
 				0
 				:east
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					(dec main-columns-last-index)
 					0
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
 				[
@@ -3285,11 +3031,12 @@
 				0
 				0
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 				[
@@ -3303,11 +3050,12 @@
 				0
 				0
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:main
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 				[
@@ -3343,23 +3091,25 @@
 									(* lip-multiplier-a wall-xy-offset)
 									(* lip-multiplier-a wall-z-offset)
 
-									(partial shape-place-at-key :thumb-cluster x 0)
+									(partial shape-place-at-key-center :thumb-cluster x 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										x
 										0
-										:bottom-left-corner
+										:bottom
+										:left
 										key-socket-centered-location-dot
 									)
 
-									(partial shape-place-at-key :thumb-cluster x 0)
+									(partial shape-place-at-key-center :thumb-cluster x 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										x
 										0
-										:bottom-right-corner
+										:bottom
+										:right
 										key-socket-centered-location-dot
 									)
 								)
@@ -3367,23 +3117,25 @@
 									(* lip-multiplier-a wall-xy-offset)
 									(* lip-multiplier-a wall-z-offset)
 
-									(partial shape-place-at-key :thumb-cluster x 0)
+									(partial shape-place-at-key-center :thumb-cluster x 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										x
 										0
-										:bottom-left-corner
+										:bottom
+										:left
 										key-socket-centered-location-dot
 									)
 
-									(partial shape-place-at-key :thumb-cluster x 0)
+									(partial shape-place-at-key-center :thumb-cluster x 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										x
 										0
-										:bottom-right-corner
+										:bottom
+										:right
 										key-socket-centered-location-dot
 									)
 								)
@@ -3393,25 +3145,27 @@
 									(* lip-multiplier-b wall-xy-offset)
 									(* lip-multiplier-b wall-z-offset)
 
-									(partial shape-place-at-key :thumb-cluster (dec x) 0)
+									(partial shape-place-at-key-center :thumb-cluster (dec x) 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										(dec x)
 										0
-										:bottom-right-corner
+										:bottom
+										:right
 										key-socket-centered-location-dot
 									)
 
 									(* lip-multiplier-a wall-xy-offset)
 									(* lip-multiplier-a wall-z-offset)
-									(partial shape-place-at-key :thumb-cluster x 0)
+									(partial shape-place-at-key-center :thumb-cluster x 0)
 									:south
-									(shape-place-at-key-sockets-relative
+									(shape-shift-around-key-socket
 										:thumb-cluster
 										x
 										0
-										:bottom-left-corner
+										:bottom
+										:left
 										key-socket-centered-location-dot
 									)
 								)
@@ -3424,32 +3178,34 @@
 						wall-z-offset
 
 						(partial
-							shape-place-at-key
+							shape-place-at-key-center
 							:thumb-cluster
 							x
 							thumb-cluster-rows-last-index
 						)
 						:north
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:thumb-cluster
 							x
 							thumb-cluster-rows-last-index
-							:top-left-corner
+							:top
+							:left
 							key-socket-centered-location-dot
 						)
 
 						(partial
-							shape-place-at-key
+							shape-place-at-key-center
 							:thumb-cluster
 							x
 							thumb-cluster-rows-last-index
 						)
 						:north
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:thumb-cluster
 							x
 							thumb-cluster-rows-last-index
-							:top-right-corner
+							:top
+							:right
 							key-socket-centered-location-dot
 						)
 					)
@@ -3469,32 +3225,34 @@
 							wall-z-offset
 
 							(partial
-								shape-place-at-key
+								shape-place-at-key-center
 								:thumb-cluster
 								(dec x)
 								thumb-cluster-rows-last-index
 							)
 							:north
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:thumb-cluster
 								(dec x)
 								thumb-cluster-rows-last-index
-								:top-right-corner
+								:top
+								:right
 								key-socket-centered-location-dot
 							)
 
 							(partial
-								shape-place-at-key
+								shape-place-at-key-center
 								:thumb-cluster
 								x
 								thumb-cluster-rows-last-index
 							)
 							:north
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:thumb-cluster
 								x
 								thumb-cluster-rows-last-index
-								:top-left-corner
+								:top
+								:left
 								key-socket-centered-location-dot
 							)
 						)
@@ -3510,23 +3268,25 @@
 						wall-xy-offset
 						wall-z-offset
 
-						(partial shape-place-at-key :thumb-cluster 0 y)
+						(partial shape-place-at-key-center :thumb-cluster 0 y)
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:thumb-cluster
 							0
 							y
-							:top-left-corner
+							:top
+							:left
 							key-socket-centered-location-dot
 						)
 
-						(partial shape-place-at-key :thumb-cluster 0 y)
+						(partial shape-place-at-key-center :thumb-cluster 0 y)
 						:west
-						(shape-place-at-key-sockets-relative
+						(shape-shift-around-key-socket
 							:thumb-cluster
 							0
 							y
-							:bottom-left-corner
+							:bottom
+							:left
 							key-socket-centered-location-dot
 						)
 					)
@@ -3535,23 +3295,25 @@
 							wall-xy-offset
 							wall-z-offset
 
-							(partial shape-place-at-key :thumb-cluster 0 (dec y))
+							(partial shape-place-at-key-center :thumb-cluster 0 (dec y))
 							:west
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:thumb-cluster
 								0
 								(dec y)
-								:top-left-corner
+								:top
+								:left
 								key-socket-centered-location-dot
 							)
 
-							(partial shape-place-at-key :thumb-cluster 0 y)
+							(partial shape-place-at-key-center :thumb-cluster 0 y)
 							:west
-							(shape-place-at-key-sockets-relative
+							(shape-shift-around-key-socket
 								:thumb-cluster
 								0
 								y
-								:bottom-left-corner
+								:bottom
+								:left
 								key-socket-centered-location-dot
 							)
 						)
@@ -3562,23 +3324,25 @@
 				wall-xy-offset
 				wall-z-offset
 
-				(partial shape-place-at-key :thumb-cluster 0 0)
+				(partial shape-place-at-key-center :thumb-cluster 0 0)
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 
-				(partial shape-place-at-key :thumb-cluster 0 0)
+				(partial shape-place-at-key-center :thumb-cluster 0 0)
 				:south
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					0
 					0
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
 			)
@@ -3587,32 +3351,34 @@
 				wall-z-offset
 
 				(partial
-					shape-place-at-key
+					shape-place-at-key-center
 					:thumb-cluster
 					0
 					thumb-cluster-rows-last-index
 				)
 				:west
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					0
 					thumb-cluster-rows-last-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
 
 				(partial
-					shape-place-at-key
+					shape-place-at-key-center
 					:thumb-cluster
 					0
 					thumb-cluster-rows-last-index
 				)
 				:north
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					0
 					thumb-cluster-rows-last-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
 			)
@@ -3630,17 +3396,19 @@
 		]
 		(union
 			(hull-to-ground
-				(key-socket-place-absolute-dot
+				(dot-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					0
-					:top-right-corner
+					:top
+					:right
 				)
-				(key-socket-place-absolute-dot
+				(dot-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					0
-					:bottom-right-corner
+					:bottom
+					:right
 				)
 			)
 			(hull-to-ground
@@ -3649,83 +3417,92 @@
 					(* 2 wall-z-offset)
 
 					(partial
-						shape-place-at-key
+						shape-place-at-key-center
 						:thumb-cluster
 						thumb-cluster-columns-last-index
 						0
 					)
 					:south
-					(shape-place-at-key-sockets-relative
+					(shape-shift-around-key-socket
 						:thumb-cluster
 						thumb-cluster-columns-last-index
 						0
-						:bottom-left-corner
+						:bottom
+						:left
 						key-socket-centered-location-dot
 					)
 
-					(partial shape-place-at-key
+					(partial shape-place-at-key-center
 						:thumb-cluster
 						thumb-cluster-columns-last-index
 						0
 					)
 					:south
-					(shape-place-at-key-sockets-relative
+					(shape-shift-around-key-socket
 						:thumb-cluster
 						thumb-cluster-columns-last-index
 						0
-						:bottom-right-corner
+						:bottom
+						:right
 						key-socket-centered-location-dot
 					)
 				)
 			)
 			(hull-triangle-mesh
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					thumb-cluster-rows-last-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					main-rows-middle-index
-					:bottom-right-corner
+					:bottom
+					:right
 					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					thumb-cluster-rows-last-index
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					(dec main-rows-middle-index)
-					:top-right-corner
+					:top
+					:right
 					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					(dec thumb-cluster-rows-last-index)
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					(dec main-rows-middle-index)
-					:bottom-right-corner
+					:bottom
+					:right
 					(rotate (/ pi 2) [0 1 0] key-socket-centered-location-dot)
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					(dec thumb-cluster-rows-last-index)
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
 			)
@@ -3734,27 +3511,29 @@
 				wall-z-offset
 
 				(partial
-					shape-place-at-key
+					shape-place-at-key-center
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					thumb-cluster-rows-last-index
 				)
 				:north
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					thumb-cluster-rows-last-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
 
 				(partial
 					(fn [shape]
-						(shape-place-at-key-sockets-absolute
+						(shape-place-around-key-socket
 							:main
 							main-columns-last-index
 							main-rows-middle-index
-							:bottom-right-corner
+							:bottom
+							:right
 							(translate
 								[0 wall-z-offset (* key-sockets-thickness 2)]
 								(rotate
@@ -3767,71 +3546,80 @@
 					)
 				)
 				:north
-				(shape-place-at-key-sockets-relative
+				(shape-shift-around-key-socket
 					:thumb-cluster
 					thumb-cluster-columns-last-index
 					thumb-cluster-rows-last-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
 			)
 			(hull-triangle-mesh
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					main-rows-middle-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					main-rows-middle-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					(+ main-rows-middle-index 1)
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					(+ main-rows-middle-index 1)
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
 			)
 			(hull-triangle-mesh
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					main-rows-middle-index
-					:top-left-corner
+					:top
+					:left
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					(dec main-columns-last-index)
 					main-rows-middle-index
-					:top-right-corner
+					:top
+					:right
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					main-columns-last-index
 					(inc main-rows-middle-index)
-					:bottom-left-corner
+					:bottom
+					:left
 					key-socket-centered-location-dot
 				)
-				(shape-place-at-key-sockets-absolute
+				(shape-place-around-key-socket
 					:main
 					(dec main-columns-last-index)
 					(inc main-rows-middle-index)
-					:bottom-right-corner
+					:bottom
+					:right
 					key-socket-centered-location-dot
 				)
 			)
